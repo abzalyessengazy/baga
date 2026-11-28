@@ -20,7 +20,8 @@
     "probe:halyk": "node --env-file-if-exists=../../.env --import tsx src/probe-halyk.ts",
     "push:test": "node --env-file-if-exists=../../.env --env-file-if-exists=../web/.env.local --import tsx src/push-test.ts",
     "refresh-pages": "node --env-file-if-exists=../../.env --env-file-if-exists=../web/.env.local --import tsx src/refresh-pages.ts",
-    "halyk-notice": "node --env-file-if-exists=../../.env --env-file-if-exists=../web/.env.local --import tsx src/halyk-notice.ts"
+    "halyk-notice": "node --env-file-if-exists=../../.env --env-file-if-exists=../web/.env.local --import tsx src/halyk-notice.ts",
+    "bfpost": "node --env-file-if-exists=../../.env --env-file-if-exists=../web/.env.local --import tsx src/bfpost.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.8.0",
