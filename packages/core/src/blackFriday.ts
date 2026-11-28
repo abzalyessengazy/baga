@@ -86,3 +86,15 @@ export function bfOrder<T extends { kaspiNow: number; stores: { store: string; n
     .sort((a, b) => a.drop - b.drop || b.saving - a.saving || a.i - b.i)
     .map((x) => x.r);
 }
+
+/**
+ * The Black Friday page's verdict counts, for its summary and the home banner (the owner, 29 Nov: «N real discounts,
+ * M price went up, checked …»): each store's price judged against its own pre-sale low; `checked` counts only the
+ * judged ones (real, same, pricier), not those still waiting or without a pre-sale price.
+ */
+export function bfCounts(rows: { stores: { check: { kind: string } }[] }[]): { products: number; real: number; same: number; pricier: number; checked: number } {
+  const kinds = rows.flatMap((r) => r.stores.map((s) => s.check.kind));
+  const n = (k: string) => kinds.filter((x) => x === k).length;
+  const real = n("real"), same = n("same"), pricier = n("pricier");
+  return { products: rows.length, real, same, pricier, checked: real + same + pricier };
+}

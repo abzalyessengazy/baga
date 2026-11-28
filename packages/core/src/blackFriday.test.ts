@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bfOrder, salePhase, storeSaleCheck, type StoreDay } from "./blackFriday";
+import { bfCounts, bfOrder, salePhase, storeSaleCheck, type StoreDay } from "./blackFriday";
 
 const d = (day: string, price: number, oldPrice: number | null = null): StoreDay => ({ day, price, oldPrice });
 const before = [d("2026-11-16", 300_000), d("2026-11-20", 290_000), d("2026-11-25", 300_000)];
@@ -52,5 +52,13 @@ describe("bfOrder", () => {
       row("pricier", 100_000, [{ store: "halyk", now: 130_000, check: { kind: "pricier", pct: 8 } }]),
     ];
     expect(bfOrder(rows).map((r) => r.id)).toEqual(["drop-25", "drop-10", "td-cheaper-more", "halyk-cheaper", "popular", "sulpak-cheaper", "pricier"]);
+  });
+});
+
+describe("bfCounts", () => {
+  it("counts judged store prices only", () => {
+    const row = (...k: string[]) => ({ stores: k.map((kind) => ({ check: { kind } })) });
+    expect(bfCounts([row("real", "same"), row("pricier"), row("pending", "noBaseline")]))
+      .toEqual({ products: 3, real: 1, same: 1, pricier: 1, checked: 3 });
   });
 });

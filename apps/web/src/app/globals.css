@@ -1345,6 +1345,12 @@ span.ticker-thumb { background: var(--paper-shade); box-shadow: none; }
 .bf-banner { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 10px; background: #15161a; color: #fff; text-decoration: none; }
 .bf-banner-tag { flex: none; font: 800 0.6875rem/1 var(--font-receipt); letter-spacing: 0.1em; text-transform: uppercase; background: #fff; color: #15161a; padding: 5px 8px; border-radius: 4px; }
 .bf-banner-text { font-size: 0.875rem; line-height: 1.4; }
+/* The page's counts in the strip (29 Nov, the owner): «↓ 17 настоящих скидок · ↑ 30 цен выросло · из 453 проверенных цен». */
+.bf-banner-body { flex: 1; min-width: 0; display: grid; gap: 8px; }
+.bf-banner-row { display: flex; align-items: center; gap: 10px; }
+.bf-banner-stats { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; font: 0.8125rem var(--font-receipt); color: #c9cad1; }
+.bf-banner-stats b { font: 800 1.25rem var(--font-ui); color: #fff; font-variant-numeric: tabular-nums; }
+.bf-banner-stats .is-of { flex-basis: 100%; color: #9a9ca5; font-size: 0.75rem; }
 /* Plainly a button (the owner, 17 Nov: it did not look clickable): a round white arrow that nudges twice when the page
    opens, and the strip presses in on tap like the site's buttons. The strip keeps its size. */
 .bf-banner { -webkit-tap-highlight-color: transparent; transition: transform 120ms cubic-bezier(0.23, 1, 0.32, 1), background 160ms; }

@@ -1327,7 +1327,10 @@
     "versions": "{count} нұсқа",
     "slidePrev": "Алдыңғы нұсқа",
     "slideNext": "Келесі нұсқа",
-    "slideHint": "парақтаңыз →"
+    "slideHint": "парақтаңыз →",
+    "bannerReal": "<b>{count}</b> нағыз жеңілдік",
+    "bannerPricier": "<b>{count}</b> баға өсті",
+    "bannerChecked": "барлығы {count} баға тексерілді"
   },
   "alertsBar": {
     "text": "Сіз {count} тауарды бақылап отырсыз, бірақ хабарламаны жіберетін жер жоқ.",

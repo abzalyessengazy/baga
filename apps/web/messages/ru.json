@@ -1327,7 +1327,10 @@
     "versions": "{count, plural, one {# вариант} few {# варианта} other {# вариантов}}",
     "slidePrev": "Предыдущий вариант",
     "slideNext": "Следующий вариант",
-    "slideHint": "листайте →"
+    "slideHint": "листайте →",
+    "bannerReal": "{count, plural, one {<b>#</b> настоящая скидка} few {<b>#</b> настоящие скидки} other {<b>#</b> настоящих скидок}}",
+    "bannerPricier": "{count, plural, one {<b>#</b> цена выросла} few {<b>#</b> цены выросли} other {<b>#</b> цен выросло}}",
+    "bannerChecked": "{count, plural, one {из # проверенной цены} other {из # проверенных цен}}"
   },
   "alertsBar": {
     "text": "Вы следите за {count, plural, one {# товаром} other {# товарами}}, но уведомления некуда прислать.",
