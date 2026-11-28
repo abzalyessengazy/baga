@@ -15,6 +15,11 @@ import { sendViaResend } from "./email";
  */
 const dry = process.argv.includes("--dry");
 const teamTest = process.argv.includes("--team-test");
+/** With --team-test: by Telegram when linked (the default test goes by email first, like the 3-day note's). */
+const viaTelegram = process.argv.includes("--telegram");
+/** `reminders.chat_id` takes digits only and watcher ids are uuids: the email claim's key is the uuid's first 15 hex
+ * digits as a number (≤ 18 digits; a collision among a few dozen people is practically impossible). */
+const emailKey = (id: string) => BigInt(`0x${id.replace(/-/g, "").slice(0, 15)}`).toString();
 const url = process.env.DATABASE_URL?.trim();
 if (!url) throw new Error("DATABASE_URL is not set");
 const sql = postgres(url, { max: 1, idle_timeout: 5, ...connectionOptions(url) });
@@ -53,10 +58,11 @@ async function main() {
 
   let sent = 0, failed = 0, left = 0, skipped = 0;
   for (const w of people) {
-    const channel = teamTest ? (w.email && w.stopCode && key ? "email" : w.chatId && token ? "telegram" : null)
+    const channel = teamTest && viaTelegram ? (w.chatId && token ? "telegram" : null)
+      : teamTest ? (w.email && w.stopCode && key ? "email" : w.chatId && token ? "telegram" : null)
       : (w.chatId && token ? "telegram" : w.email && w.stopCode && key ? "email" : null);
     if (!channel) { skipped++; continue; }
-    if (!teamTest && !(await claim(channel === "telegram" ? "bf_post_tg" : "bf_post_email", channel === "telegram" ? w.chatId! : w.id, w.locale))) { skipped++; continue; }
+    if (!teamTest && !(await claim(channel === "telegram" ? "bf_post_tg" : "bf_post_email", channel === "telegram" ? w.chatId! : emailKey(w.id), w.locale))) { skipped++; continue; }
     try {
       if (channel === "telegram") {
         const p = bfPost(rows, w.locale, site, "tg_bf");
