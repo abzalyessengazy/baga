@@ -721,8 +721,8 @@ async function queueNotification(sql: postgres.Sql | postgres.TransactionSql, t:
 }
 
 async function evaluateTrackings(productId: number, externalId: string, price: number, seller: string | null, city: City = REFERENCE_CITY) {
-  const rows = await sql<{ id: string; target_price: number; alert_state: "armed" | "triggered"; episode: number; last_triggered_at: Date | null; above_since: Date | null; tg: boolean; mail: boolean; push: boolean }[]>`
-    select t.id, t.target_price, t.alert_state, t.episode, t.last_triggered_at, t.above_since,
+  const rows = await sql<{ id: string; target_price: number; alert_state: "armed" | "triggered"; episode: number; last_triggered_at: Date | null; above_since: Date | null; tg: boolean; mail: boolean; push: boolean; legacy: boolean }[]>`
+    select t.id, t.target_price, t.alert_state, t.episode, t.last_triggered_at, t.above_since, t.watcher_id is null as legacy,
            coalesce(w.telegram_chat_id is not null, false) as tg, coalesce(w.email_confirmed_at is not null, false) as mail,
            coalesce(exists (select 1 from push_subscriptions ps where ps.watcher_id = w.id), false) as push
     from trackings t left join watchers w on w.id = t.watcher_id
@@ -737,6 +737,10 @@ async function evaluateTrackings(productId: number, externalId: string, price: n
     return null;
   }));
   for (const r of rows) {
+    // Nobody to tell (no Telegram, confirmed email or browser): leave the tracking as it is (audit 29 Nov 2026). Marking
+    // it alerted with nothing sent meant a person who connects later never heard of a target already met; and the
+    // confirmation request was spent for nobody. Once they connect, the next check alerts as usual.
+    if (!r.legacy && !r.tg && !r.mail && !r.push) continue;
     const state: TrackingAlertState = {
       trackingId: r.id, targetPrice: r.target_price, state: r.alert_state, episode: r.episode,
       lastTriggeredAt: r.last_triggered_at, aboveSince: r.above_since,
