@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CircuitBreaker } from "./breaker";
+import { CircuitBreaker, CityBreaker } from "./breaker";
 
 describe("CircuitBreaker", () => {
   it("opens on the first blocking response (rule 6)", () => {
@@ -38,5 +38,21 @@ describe("CircuitBreaker", () => {
     for (let i = 0; i < 8; i++) b.record(true);
     for (let i = 0; i < 12; i++) b.record(false, false, true);
     expect(b.openReason).toMatch(/unreadable share/);
+  });
+});
+
+describe("CityBreaker", () => {
+  it("stops city checks after 5 failures that are most of them, not before", () => {
+    const b = new CityBreaker();
+    for (let i = 0; i < 4; i++) b.record(false);
+    expect(b.stopped).toBe(false);
+    b.record(false);
+    expect(b.stopped).toBe(true);
+  });
+  it("keeps going when failures are a minority", () => {
+    const b = new CityBreaker();
+    for (let i = 0; i < 10; i++) b.record(true);
+    for (let i = 0; i < 6; i++) b.record(false);
+    expect(b.stopped).toBe(false);
   });
 });

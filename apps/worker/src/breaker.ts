@@ -30,3 +30,22 @@ export class CircuitBreaker {
     return null;
   }
 }
+
+/**
+ * The city checks' own stop (the owner, 29 Nov 2026: Kaspi refused 10 city requests in a row with 405 and the
+ * failure share stopped the whole run, so no Almaty product was checked). A failed city request no longer counts
+ * against the run; after `maxFailed` failures that are more than half of this run's city requests, city checks stop
+ * for the run and the product checks go on. A 403/429 still goes to the run's breaker and stops everything (rule 6).
+ */
+export class CityBreaker {
+  tried = 0;
+  failed = 0;
+  constructor(private maxFailed = 5) {}
+  record(ok: boolean) {
+    this.tried++;
+    if (!ok) this.failed++;
+  }
+  get stopped(): boolean {
+    return this.failed >= this.maxFailed && this.failed / this.tried > 0.5;
+  }
+}

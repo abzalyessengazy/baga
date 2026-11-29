@@ -18,7 +18,7 @@ import {
 import postgres from "postgres";
 import { randomBytes } from "node:crypto";
 import { env } from "./env";
-import { CircuitBreaker } from "./breaker";
+import { CircuitBreaker, CityBreaker } from "./breaker";
 import { renderAlertEmail, renderBoughtEmail, sendViaResend } from "./email";
 import { renderTelegramAlert, renderTelegramBoughtAsk, sendTelegram, sendTelegramCard, DeliveryError, chatGone, type TelegramButton } from "./telegram";
 import { renderChannelPost } from "./channel";
@@ -35,6 +35,7 @@ const MANUAL = process.argv.includes("--manual");
 // The last word before each request, after its pacing wait: nothing is sent once the breaker is open or the window
 // (04:01–08:42 UTC) has closed, whatever the caller planned.
 const breaker = new CircuitBreaker();
+const cityBreaker = new CityBreaker();
 // Every request that passes the guard is sent: counted for collection_runs.requests (migration 0017).
 let requests = 0;
 const kaspi = createKaspiClient({
@@ -408,20 +409,24 @@ async function checkCities(runId: number, limit: number, onlyProduct?: number): 
   // nothing, so the same pair came back on every idle turn).
   const due = (await cityChecksDue(sql, room + cityTried.size, onlyProduct)).filter((r) => !cityTried.has(`${r.productId}:${r.city}`)).slice(0, room);
   for (const r of due) {
-    if (breaker.openReason) break;
+    if (breaker.openReason || cityBreaker.stopped) break;
     cityTried.add(`${r.productId}:${r.city}`);
     try {
       const offers = await kaspi.fetchOffers(r.externalId, 50, CITIES[r.city]);
       await saveCityPrice(sql, r.productId, r.city, offers, runId);
       breaker.record(true);
+      cityBreaker.record(true);
       // Trackings in this city are judged by its prices (migration 0028), as Almaty's are after a product check.
       const cheapest = [...offers].sort((a, b) => a.price - b.price)[0];
       await afterSave(r.productId, r.externalId, cheapest?.price ?? null, cheapest?.sellerName ?? null, r.city);
     } catch (e) {
       if (e instanceof KaspiRequestRefused) break;
       const http = e instanceof KaspiHttpError ? e : null;
-      breaker.record(false, http?.isBlocking ?? false, e instanceof KaspiParseError);
+      // A 403/429 stops the whole run (rule 6); any other city failure counts only against the city checks.
+      if (http?.isBlocking) breaker.record(false, true);
+      cityBreaker.record(false);
       console.error(`city ${r.city} ${r.externalId}: ${e}`);
+      if (cityBreaker.stopped) console.log(`::warning::city checks stopped for this run: ${cityBreaker.failed} of ${cityBreaker.tried} failed; product checks go on`);
     }
     sent++;
     cityRequests++;
