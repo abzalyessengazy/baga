@@ -902,7 +902,7 @@ p.chips { margin: 6px 0 0; }
 .pick-dots { display: flex; align-items: center; gap: 6px; }
 .pick-dot { position: relative; width: 8px; height: 8px; padding: 0; border: 0; border-radius: 999px; background: var(--rule, #c9ccd2);
   cursor: pointer; overflow: hidden; transition: width 0.3s ease, background-color 0.3s ease; }
-.pick-dot::before { content: ""; position: absolute; inset: -10px -3px; } /* a bigger tap target than the dot */
+.pick-dot::before { content: ""; position: absolute; inset: -18px -3px; } /* a 44 px tall tap target (the arrows beside them are the full-size controls) */
 /* Small controls get a 44 px tall tap area without changing how they look (website audit 20 Nov 2026). */
 .z-tab, .chart-tabs button, .city-picker a, .lang button, .nav-my { position: relative; }
 .z-tab::after, .chart-tabs button::after, .city-picker a::after, .lang button::after, .nav-my::after { content: ""; position: absolute; inset: -11px -2px; }
