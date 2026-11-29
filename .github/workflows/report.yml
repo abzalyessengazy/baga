@@ -27,12 +27,12 @@ jobs:
           n=$(gh run list -R "$GITHUB_REPOSITORY" --workflow report.yml --status success --created ">=$(TZ=Asia/Almaty date +%F)T00:00:00+05:00" --json databaseId --jq length)
           echo "count=$n" >> "$GITHUB_OUTPUT"
       - if: steps.sent.outputs.count == '0' || inputs.force
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with: { fetch-depth: 50 }
       - if: steps.sent.outputs.count == '0' || inputs.force
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@v5
       - if: steps.sent.outputs.count == '0' || inputs.force
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with: { node-version: 22, cache: pnpm }
       - if: steps.sent.outputs.count == '0' || inputs.force
         run: pnpm install --frozen-lockfile
