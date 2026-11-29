@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { priorityFor, backoffMinutes, isSuspiciousJump, needsPageRefresh, queueLane, newProductTurn, isStablePrice, isCalmPrice, intervalFor, INTERVAL_MINUTES, CATALOG, PARKED_MINUTES, VIEWED, STEADY, isSteadyPrice, mayExplore, EXPLORE } from "./schedule";
+import { isQuietProduct, QUIET, priorityFor, backoffMinutes, isSuspiciousJump, needsPageRefresh, queueLane, newProductTurn, isStablePrice, isCalmPrice, intervalFor, INTERVAL_MINUTES, CATALOG, PARKED_MINUTES, VIEWED, STEADY, isSteadyPrice, mayExplore, EXPLORE } from "./schedule";
 import { VISIT_WINDOW_MINUTES } from "./window";
 import { formatTenge, toTenge } from "./money";
 
@@ -202,5 +202,26 @@ describe("intervalFor with a store match", () => {
     expect(intervalFor("seed", { calm: false, inStock: true, price: 988_492, steady: true })).toBe(STEADY.intervalMinutes);
     expect(intervalFor("seed", { calm: false, inStock: false, price: null, storeMatched: true })).toBeGreaterThan(daily);
     expect(intervalFor("seed", { calm: false, inStock: true, price: 20_000, storeMatched: true })).toBe(PARKED_MINUTES);
+  });
+});
+
+describe("quiet products (29 Nov 2026)", () => {
+  const span = (n: number, f: (i: number) => { p: number; sellers: number }) => Array.from({ length: n }, (_, i) => ({ ...f(i), ago: i * 3 }));
+  it("1–2 sellers, same count, lows within 1% over 10+ days: quiet", () => {
+    expect(isQuietProduct(span(5, () => ({ p: 100_000, sellers: 1 })))).toBe(true);
+    expect(isQuietProduct(span(5, (i) => ({ p: 100_000 + i * 100, sellers: 2 })))).toBe(true);
+  });
+  it("a third seller, a changed seller count or a 1%+ move: not quiet", () => {
+    expect(isQuietProduct(span(5, () => ({ p: 100_000, sellers: 3 })))).toBe(false);
+    expect(isQuietProduct(span(5, (i) => ({ p: 100_000, sellers: i === 0 ? 2 : 1 })))).toBe(false);
+    expect(isQuietProduct(span(5, (i) => ({ p: i === 0 ? 98_000 : 100_000, sellers: 1 })))).toBe(false);
+  });
+  it("too little evidence: not quiet", () => {
+    expect(isQuietProduct([{ p: 1, sellers: 1, ago: 0 }, { p: 1, sellers: 1, ago: 1 }, { p: 1, sellers: 1, ago: 2 }])).toBe(false);
+  });
+  it("weekly for untracked tiers, never for tracked ones or store matches", () => {
+    expect(intervalFor("seed", { calm: false, inStock: true, quiet: true })).toBe(QUIET.intervalMinutes);
+    expect(intervalFor("tracked", { calm: false, inStock: true, quiet: true })).toBe(INTERVAL_MINUTES.tracked);
+    expect(intervalFor("seed", { calm: false, inStock: true, quiet: true, storeMatched: true })).toBe(INTERVAL_MINUTES.seed);
   });
 });

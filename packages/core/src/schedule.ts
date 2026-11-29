@@ -97,10 +97,30 @@ export function isCalmPrice(lows: { p: number; ago: number }[]): boolean {
 }
 
 /**
+ * Quiet products (the owner, 29 Nov 2026, after the 30-day analysis: with one seller 77% of products never moved 1% and
+ * took 23 checks per real move, with 21+ sellers 26% never moved). A product nobody tracks and nobody opened in the
+ * last VIEWED.dailyDays days, with at most QUIET.maxSellers sellers the whole time, the same seller count and its lows
+ * within QUIET.pct over the last QUIET.days days (QUIET.minDays observed days, the earliest QUIET.minSpanDays ago), is
+ * checked weekly. A new seller, a real move, a view, a tracking or a store match puts it back on its tier at once.
+ */
+export const QUIET = { days: 14, minDays: 3, minSpanDays: 10, pct: 1, maxSellers: 2, intervalMinutes: 7 * 24 * 60 } as const;
+
+/** Whether daily lows with their seller counts (`ago` = days before today; the last QUIET.days days) say the product is quiet. */
+export function isQuietProduct(days: { p: number; sellers: number; ago: number }[]): boolean {
+  const d = days.filter((x) => x.ago < QUIET.days);
+  if (d.length < QUIET.minDays || Math.max(...d.map((x) => x.ago)) < QUIET.minSpanDays) return false;
+  const sellers = d.map((x) => x.sellers);
+  if (Math.max(...sellers) > QUIET.maxSellers || Math.min(...sellers) !== Math.max(...sellers) || Math.min(...sellers) < 1) return false;
+  const ps = d.map((x) => x.p);
+  const lo = Math.min(...ps), hi = Math.max(...ps);
+  return lo > 0 && hi <= lo * (1 + QUIET.pct / 100);
+}
+
+/**
  * The check interval for a product's tier, stretched for calm catalog products, untracked ones out of stock, and
  * later colour/memory variants of a device nobody tracks or opened lately (`variant`, 14 Nov 2026: every third day).
  */
-export function intervalFor(priority: Priority, p: { calm: boolean; inStock: boolean; variant?: boolean; price?: number | null; steady?: boolean; storeMatched?: boolean }): number {
+export function intervalFor(priority: Priority, p: { calm: boolean; inStock: boolean; variant?: boolean; price?: number | null; steady?: boolean; storeMatched?: boolean; quiet?: boolean }): number {
   const base = INTERVAL_MINUTES[priority];
   if (priority === "hot" || priority === "tracked") return base;
   // Under AUTO_MIN_PRICE and nobody tracks it: no automatic checks (the owner, 15 Nov). A person opening it again
@@ -113,6 +133,8 @@ export function intervalFor(priority: Priority, p: { calm: boolean; inStock: boo
   if (p.storeMatched) return Math.min(base, INTERVAL_MINUTES.seed);
   const calm = priority === "catalog" && p.calm ? Math.max(base, CALM.intervalMinutes)
     : priority === "seed" && p.steady ? Math.max(base, STEADY.intervalMinutes) : base;
+  // Quiet (1–2 sellers, nothing moving): weekly for any untracked tier (the caller leaves out products opened lately).
+  if (p.quiet) return Math.max(calm, QUIET.intervalMinutes);
   return p.variant ? Math.max(calm, VARIANT_INTERVAL_MINUTES) : calm;
 }
 

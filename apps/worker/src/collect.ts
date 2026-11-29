@@ -12,7 +12,7 @@ import { renderStoreTargetTelegram, renderStoreTargetEmail, renderStoreTargetPus
 import { pushSubscriptionsOf, pushWorked, dropPushSubscription, storeTargetInfo, recordCaughtDrops } from "@baga/db";
 import { accessCodeFor, dropUnusedKeys, saveSnapshot, claimNotifications, startSend, markSent, markFailed, tidyDeliveries, connectionOptions, requestProduct, attachShortLinkTrackings, weekMovers } from "@baga/db";
 import {
-  evaluateAlert, priorityFor, newProductTurn, isStablePrice, isCalmPrice, isSteadyPrice, intervalFor, laterVariants, CALM, STABLE, STEADY, INTERVAL_MINUTES, PRIORITY_ORDER, USER_INTEREST, CATALOG, SEED_MIN_PRICE, backoffMinutes, isSuspiciousJump, type TrackingAlertState,
+  evaluateAlert, isQuietProduct, VIEWED, priorityFor, newProductTurn, isStablePrice, isCalmPrice, isSteadyPrice, intervalFor, laterVariants, CALM, STABLE, STEADY, INTERVAL_MINUTES, PRIORITY_ORDER, USER_INTEREST, CATALOG, SEED_MIN_PRICE, backoffMinutes, isSuspiciousJump, type TrackingAlertState,
   KASPI_CRAWL_DELAY_MS, CITIES, CITY_CHECKS, REFERENCE_CITY, type City, isCityDependent, isInVisitWindow, isManualCheckTime, needsPageRefresh, msUntilVisitWindow, targetForDrop, almatyDay, runningSale, type Priority, mayExplore, PARKED_MINUTES,
 } from "@baga/core";
 import postgres from "postgres";
@@ -605,8 +605,8 @@ async function reschedule(productId: number, minPrice: number | null) {
   // is checked every third day (8 Nov 2026), freeing ~300 requests a day for daily checks of everything else.
   // The last CALM.days days of daily lows, each with its day: STABLE reads the last STABLE.days of them, CALM all
   // (18 Nov 2026: calm for 2+ weeks = weekly; no offers = every 3 days, unless someone tracks it).
-  const lows14 = await sql<{ p: number; old: boolean; ago: number }[]>`
-    select min(min_price)::int as p, (observed_at at time zone 'Asia/Almaty')::date < (now() at time zone 'Asia/Almaty')::date - ${STABLE.days - 1}::int as old,
+  const lows14 = await sql<{ p: number; s: number; old: boolean; ago: number }[]>`
+    select min(min_price)::int as p, coalesce(max(offer_count), 0)::int as s, (observed_at at time zone 'Asia/Almaty')::date < (now() at time zone 'Asia/Almaty')::date - ${STABLE.days - 1}::int as old,
            ((now() at time zone 'Asia/Almaty')::date - (observed_at at time zone 'Asia/Almaty')::date)::int as ago
     from price_observations
     where product_id = ${productId} and min_price is not null and observed_at > now() - make_interval(days => ${CALM.days})
@@ -627,7 +627,10 @@ async function reschedule(productId: number, minPrice: number | null) {
   // Out of stock: the 50 000 ₸ rule still applies by its last observed price (audit 20 Nov 2026).
   const [last] = minPrice !== null ? [{ p: minPrice }] : await sql<{ p: number }[]>`select min_price as p from price_observations
     where product_id = ${productId} and min_price is not null order by observed_at desc limit 1`;
-  const minutes = intervalFor(priority, { calm: isCalmPrice(lows14), inStock: minPrice !== null, variant, price: last?.p ?? null, steady, storeMatched: (m?.n ?? 0) > 0 });
+  // Quiet (29 Nov 2026): 1–2 sellers and nothing moving for two weeks; never for a product opened in the last days.
+  const openedLately = p?.viewed_days != null && p.viewed_days <= VIEWED.dailyDays;
+  const quiet = !openedLately && isQuietProduct(lows14.map((r) => ({ p: r.p, sellers: r.s, ago: r.ago })));
+  const minutes = intervalFor(priority, { calm: isCalmPrice(lows14), inStock: minPrice !== null, variant, price: last?.p ?? null, steady, storeMatched: (m?.n ?? 0) > 0, quiet });
   await sql`update collection_schedule set priority = ${priority}, interval_minutes = ${minutes}, fail_count = 0,
     last_error = null, locked_until = null, next_check_at = now() + make_interval(mins => ${minutes})
     where product_id = ${productId}`;
