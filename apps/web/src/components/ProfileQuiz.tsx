@@ -13,7 +13,7 @@ const SESSION_KEY = "baga.vs";
 /** Asked again a week after «Позже», twice at most. */
 const ASK_AGAIN_MS = 7 * 24 * 3600 * 1000, MAX_ASKS = 2;
 /** Pages where a question would get in the way of the one thing the visitor came to do. */
-const QUIET = ["/admin", "/email", "/bought", "/l/", "/privacy", "/terms"];
+const QUIET = ["/admin", "/email", "/bought", "/l/", "/privacy", "/terms", "/memleket"];
 
 type Saved = { done?: boolean; later?: number; asks?: number };
 const read = (): Saved => { try { return JSON.parse(localStorage.getItem(STATE_KEY) ?? "{}") as Saved; } catch { return {}; } };
