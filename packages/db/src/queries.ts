@@ -95,6 +95,14 @@ export async function saveSnapshot(
       returning id, marketplace_id`;
     const productId = p!.id;
     const marketplaceId = p!.marketplace_id;
+    // Review history (migration 0046): each read of the product page, one row per Almaty day. Inside a savepoint, so
+    // the check still saves while the migration is not applied yet.
+    if (pageFetched && snap.reviews != null) {
+      await tx.savepoint((sp) => sp`insert into product_reviews (product_id, day, reviews, rating)
+        values (${productId}, (now() at time zone 'Asia/Almaty')::date, ${snap.reviews}, ${snap.rating ?? null})
+        on conflict (product_id, day) do update set reviews = excluded.reviews, rating = excluded.rating`)
+        .catch((e: { code?: string }) => { if (e.code !== "42P01") throw e; });
+    }
     // Watcher trackings made while the product was still queued (migration 0007).
     await tx`update trackings set product_id = ${productId} where external_id = ${snap.externalId} and product_id is null`;
     // heartbeat_due: the last observation is on an earlier Almaty calendar day (or there is none), so every
