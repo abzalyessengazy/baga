@@ -1,3 +1,4 @@
+import { newsSender } from "./email";
 function required(name: string): string {
   const v = process.env[name];
   if (!v) throw new Error(`Missing environment variable ${name}`);
@@ -13,6 +14,8 @@ export const env = {
   telegramChannel: () => process.env.TELEGRAM_CHANNEL?.trim() || null,
   telegramChannelLocale: (): "ru" | "kk" => (process.env.TELEGRAM_CHANNEL_LOCALE === "kk" ? "kk" : "ru"),
   emailFrom: () => process.env.EMAIL_FROM?.trim() || "BAGA <alerts@bagaapp.com>",
+  /** The 3-day note and one-off messages: a separate address from the alerts (newsSender in email.ts). */
+  newsFrom: () => newsSender(process.env.EMAIL_FROM?.trim() || "BAGA <alerts@bagaapp.com>", process.env.EMAIL_NEWS_FROM),
   // Links in emails and Telegram buttons. Never localhost by accident: Telegram rejects such buttons (3 Nov 2026).
   siteUrl: () => (process.env.SITE_URL?.trim() || "https://bagaapp.com").replace(/\/+$/, ""),
   healthcheckUrl: () => process.env.HEALTHCHECK_URL ?? null,

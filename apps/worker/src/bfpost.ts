@@ -73,7 +73,7 @@ async function main() {
         if (!p) { skipped++; continue; }
         const msg = renderBfPostEmail(p, w.locale, `${site}/${w.locale}/email?digest=${w.stopCode}`);
         if (teamTest) msg.subject = `[Тест] ${msg.subject}`;
-        await sendViaResend(key!, env.emailFrom(), w.email!, msg, `${site}/api/digest-stop?c=${w.stopCode}`, `bfpost:${w.id}${teamTest ? `:test:${Date.now()}` : ""}`);
+        await sendViaResend(key!, env.newsFrom(), w.email!, msg, `${site}/api/digest-stop?c=${w.stopCode}`, `bfpost:${w.id}${teamTest ? `:test:${Date.now()}` : ""}`);
       }
       sent++;
     } catch (e) {

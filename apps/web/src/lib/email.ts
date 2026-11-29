@@ -22,9 +22,10 @@ export async function renderConfirmEmail(locale: "ru" | "kk", confirmUrl: string
 <tr><td style="padding:16px 0;border-bottom:1px dashed #b9bcc2;font-size:14px;line-height:1.5">${escapeHtml(t("lead"))}</td></tr>
 <tr><td style="padding-top:20px;text-align:center"><a href="${url}" style="display:inline-block;background:#5b47e0;color:#fff;padding:12px 20px;text-decoration:none;border-radius:4px">${escapeHtml(t("button"))}</a></td></tr>
 <tr><td style="padding-top:16px;font-size:12px;color:#5d6168;line-height:1.5">${escapeHtml(t("expires"))}</td></tr>
+<tr><td style="padding-top:12px;font-size:12px;color:#5d6168;line-height:1.5">${escapeHtml(t("gmailTip"))}</td></tr>
 <tr><td style="padding-top:20px;font-size:11px;color:#8a8e95;text-align:center">${escapeHtml(t("ignore"))}</td></tr>
 </table></td></tr></table></body></html>`;
-  const text = `${t("lead")}\n\n${t("button")}: ${confirmUrl}\n\n${t("expires")}\n\n${t("ignore")}`;
+  const text = `${t("lead")}\n\n${t("button")}: ${confirmUrl}\n\n${t("expires")}\n\n${t("gmailTip")}\n\n${t("ignore")}`;
   return { subject: t("subject"), html, text };
 }
 

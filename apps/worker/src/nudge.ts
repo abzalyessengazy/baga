@@ -58,7 +58,7 @@ async function main() {
       } else {
         const msg = renderEmailDigest({ ...note, stopUrl: `${site}/${d.locale}/email?digest=${d.stopCode}` });
         if (teamTest) msg.subject = `[Тест] ${msg.subject}`;
-        await sendViaResend(key!, env.emailFrom(), d.email!, msg, `${site}/api/digest-stop?c=${d.stopCode}`, `digest:${d.watcherId}:${almatyDay(new Date())}${teamTest ? `:test:${Date.now()}` : ""}`);
+        await sendViaResend(key!, env.newsFrom(), d.email!, msg, `${site}/api/digest-stop?c=${d.stopCode}`, `digest:${d.watcherId}:${almatyDay(new Date())}${teamTest ? `:test:${Date.now()}` : ""}`);
       }
       sent++;
     } catch (e) {
