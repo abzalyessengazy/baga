@@ -53,21 +53,39 @@ export function TrackPanel({ productId, shortLink, current, initial, related, re
   const [just, setJust] = useState(false); // set in this visit: play the stamp and show the related products
   const [tg, setTg] = useState({ linked: initial.linked, url: initial.telegramUrl });
   // Alerts need somewhere to go: until Telegram or a confirmed address is connected, the coupon says so loudly.
-  const [mail, setMail] = useState<"form" | "sent" | "confirmed">(initial.email.address ? (initial.email.confirmed ? "confirmed" : "sent") : "form");
+  const [mail, setMailState] = useState<"form" | "sent" | "confirmed">(initial.email.address ? (initial.email.confirmed ? "confirmed" : "sent") : "form");
+  // The email form is shown in the sheet or in the card, never both: its address is kept here so moving between them
+  // keeps «письмо отправлено».
+  const [mailInitial, setMailInitial] = useState(initial.email);
+  const setMail = (s: "form" | "sent" | "confirmed", address?: string) => {
+    setMailState(s);
+    setMailInitial(s === "form" ? { address: null, confirmed: false } : { address: address ?? mailInitial.address, confirmed: s === "confirmed" });
+  };
   const [waitTg, setWaitTg] = useState(false); // the Telegram button was tapped: watch for the link
-  const tapTg = () => { setWaitTg(true); trackStep("channel_tap", { externalId: productId, detail: "telegram" }); };
+  const tapTg = () => { setWaitTg(true); trackStep("channel_tap", { externalId: productId, detail: sheet ? "telegram_sheet" : "telegram" }); };
   // Without Telegram or a confirmed address a tracking can never write (16 Nov: 5 of 15 trackers connected one). Right
   // after the price is set, the next step is brought into view; the leaderboard nudge and similar products wait for it.
   const channelRef = useRef<HTMLDivElement>(null);
   const [pushOn, setPushOn] = useState(!!initial.push);
   const reached = tg.linked || mail === "confirmed" || pushOn;
+  // Stricter connect step (the owner, 29 Nov 2026: 8 people tracked prices nobody could tell them about): right after a
+  // price is set by someone with no channel, the next step opens as a sheet over the page, not a card further down. It
+  // closes by itself once a channel works; «Не сейчас» (or Esc) puts it aside and the card stays on the coupon.
+  const [sheet, setSheet] = useState(false);
+  const sheetRef = useRef<HTMLDialogElement>(null);
   useEffect(() => {
-    if (!just || reached) return;
+    const d = sheetRef.current;
+    if (!d) return;
+    if (sheet && !reached && !d.open) d.showModal?.();
+    if ((!sheet || reached) && d.open) d.close();
+  }, [sheet, reached]);
+  useEffect(() => {
+    if (!just || reached || sheet) return;
     const id = setTimeout(() => channelRef.current?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "center" }), 650);
     return () => clearTimeout(id);
-    // Once, when the price was just set.
+    // Once, when the price was just set, or when the sheet was put aside.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [just]);
+  }, [just, sheet]);
   // Funnel steps (lib/analytics.ts): this page, and a channel connected during this visit.
   useEffect(() => { trackStep("product_view", { externalId: productId }); }, [productId]);
   const [reachedAtStart] = useState(reached);
@@ -132,6 +150,7 @@ export function TrackPanel({ productId, shortLink, current, initial, related, re
       setJust(true);
       setOpen(false);
       setTg({ linked: !!data.linked, url: data.telegramUrl ?? null });
+      if (!reached && !data.linked) setSheet(true);
     } else setMsg(data?.code === "target_too_low" && current !== null ? t("tooLowTarget", { min: f(minTarget(current)) })
       : data?.code === "limit" ? t("limit") : data?.code === "rate_limited" ? t("tooMany") : t("notReady"));
   }
@@ -191,6 +210,28 @@ export function TrackPanel({ productId, shortLink, current, initial, related, re
     </motion.form>
   );
 
+  const channelSteps = (
+    <>
+      <p className="channel-title" id={`${id}-ch`}>{t("channelTitle")}</p>
+      <p className="channel-text">{mail === "sent" ? t("channelConfirm") : t("channelText")}</p>
+      {tg.url ? (
+        <>
+          <a className={`btn btn-stamp${waitTg ? "" : " is-pulse"}`} href={tg.url} target="_blank" rel="noopener" style={{ width: "100%" }} onClick={tapTg}>{t("telegramConnect")}</a>
+          <p className="note">{waitTg ? t("telegramWaiting") : t("telegramHint")}</p>
+        </>
+      ) : !initial.emailReady ? <p className="note">{t("telegramSoon")}</p> : null}
+      {/* No Telegram, no email wanted: the browser itself (migration 0038). Hidden where the browser has none. */}
+      <PushConnect where="push" onOn={() => setPushOn(true)} />
+      {initial.emailReady && (
+        <>
+          {tg.url && <p className="or-rule"><span>{t("or")}</span></p>}
+          <EmailConnect initial={mailInitial} onState={setMail} />
+        </>
+      )}
+      {(tg.url || initial.emailReady) && <ConsentNote />}
+    </>
+  );
+
   const done = tracked !== null && !open ? (
     <motion.div key="tracked" className="track-card" role="status" {...swap}>
       <motion.span className="stamp" initial={just && !reduce ? { scale: 1.9, opacity: 0, rotate: -14 } : false}
@@ -213,28 +254,12 @@ export function TrackPanel({ productId, shortLink, current, initial, related, re
           {/* One channel is enough (the owner, 18 Nov): show the one that works, offer nothing else. */}
           {tg.linked ? <p className="channel-ok">✓ {t("telegramLinked")}</p>
             : pushOn ? <p className="channel-ok">✓ {tp("onAny")}</p>
-            : initial.emailReady ? <EmailConnect initial={initial.email} onState={setMail} /> : null}
+            : initial.emailReady ? <EmailConnect initial={mailInitial} onState={setMail} /> : null}
         </>
-      ) : (
+      ) : sheet ? null : (
         <motion.div className="channel-needed" role="alert" ref={channelRef}
           initial={reduce ? false : { opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: just ? 0.55 : 0, duration: 0.3 }}>
-          <p className="channel-title">{t("channelTitle")}</p>
-          <p className="channel-text">{mail === "sent" ? t("channelConfirm") : t("channelText")}</p>
-          {tg.url ? (
-            <>
-              <a className={`btn btn-stamp${waitTg ? "" : " is-pulse"}`} href={tg.url} target="_blank" rel="noopener" style={{ width: "100%" }} onClick={tapTg}>{t("telegramConnect")}</a>
-              <p className="note">{waitTg ? t("telegramWaiting") : t("telegramHint")}</p>
-            </>
-          ) : !initial.emailReady ? <p className="note">{t("telegramSoon")}</p> : null}
-          {/* No Telegram, no email wanted: the browser itself (migration 0038). Hidden where the browser has none. */}
-          <PushConnect where="push" onOn={() => setPushOn(true)} />
-          {initial.emailReady && (
-            <>
-              {tg.url && <p className="or-rule"><span>{t("or")}</span></p>}
-              <EmailConnect initial={initial.email} onState={setMail} />
-            </>
-          )}
-          {(tg.url || initial.emailReady) && <ConsentNote />}
+          {channelSteps}
         </motion.div>
       )}
       {/* Just set a price: the moment to invite them onto the leaderboard (14 Nov). */}
@@ -249,6 +274,21 @@ export function TrackPanel({ productId, shortLink, current, initial, related, re
   return (
     <div className="side-panel" ref={panel}>
       <div className="perforation" aria-hidden />
+      {/* The sheet: the same next step, over the page (see `sheet` above). */}
+      <dialog ref={sheetRef} className="channel-sheet" aria-labelledby={sheet ? `${id}-ch` : undefined}
+        onClose={() => setSheet(false)} onCancel={() => setSheet(false)}
+        onClick={(e) => { if (e.target === e.currentTarget) setSheet(false); }}>
+        {sheet && !reached && tracked !== null && (
+          <div className="channel-sheet-card channel-needed">
+            <p className="channel-sheet-saved">
+              <span aria-hidden>✓ </span>{tracked.price !== null ? t("yourTarget", { price: f(tracked.price) }) : t("yourDrop", { pct: tracked.pct ?? 0 })}
+            </p>
+            {channelSteps}
+            <button type="button" className="link-btn channel-sheet-later" onClick={() => setSheet(false)}>{t("sheetLater")}</button>
+          </div>
+        )}
+      </dialog>
+
       <AnimatePresence mode="wait" initial={false}>
         {done ?? (!open ? (
           <motion.div key="coupon" exit={{ opacity: 0, transition: { duration: 0 } }}>

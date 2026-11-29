@@ -11,7 +11,7 @@ export interface EmailInitial { address: string | null; confirmed: boolean }
  * Email alerts next to Telegram (DECISIONS.md, 2026-11-02 "Email alerts with confirmation"): the visitor types an
  * address, we send a confirmation link, and alerts start once it is opened. `removable` adds "stop emails".
  */
-export function EmailConnect({ initial, removable = false, onState }: { initial: EmailInitial; removable?: boolean; onState?: (s: "form" | "sent" | "confirmed") => void }) {
+export function EmailConnect({ initial, removable = false, onState }: { initial: EmailInitial; removable?: boolean; onState?: (s: "form" | "sent" | "confirmed", address?: string) => void }) {
   const t = useTranslations("emailAlerts");
   const te = useTranslations("errors");
   const locale = useLocale();
@@ -53,7 +53,7 @@ export function EmailConnect({ initial, removable = false, onState }: { initial:
     if (data?.code === "sent" || data?.code === "confirmed") {
       setAddress(data.email ?? address);
       setState(data.code);
-      onState?.(data.code);
+      onState?.(data.code, address);
       if (data.code === "sent") track("channel_tap", { detail: "email" }); // the connect funnel: a confirmation went out
       window.dispatchEvent(new Event(PROFILE_EVENT)); // the alerts bar reads the new state
     } else {
