@@ -9,6 +9,7 @@ import { ConsentNote } from "./ConsentNote";
 import { EmailConnect, type EmailInitial } from "./EmailConnect";
 import { PushConnect } from "./PushConnect";
 import { track as trackStep } from "@/lib/analytics";
+import { dayMonth, type DatesT } from "@/lib/dayMonth";
 import { BoardNudge } from "./BoardNudge";
 import { OPEN_EVENT, STATE_EVENT } from "@/lib/trackCta";
 
@@ -27,8 +28,10 @@ export interface TrackInitial {
  * range is then saved as a percentage and becomes a price with the first one (DECISIONS.md, 2026-11-03).
  * `related` (similar products others track) appears once a price is set.
  */
-export function TrackPanel({ productId, shortLink, current, initial, related }: {
+export function TrackPanel({ productId, shortLink, current, initial, related, recentLow = null }: {
   productId: string; current: number | null; initial: TrackInitial;
+  /** A price this product really had in the last 60 days (audit 29 Nov 2026): offered first, and the coupon's price. */
+  recentLow?: { price: number; day: string } | null;
   /** On a short link's waiting page: the tracking waits on the link until the collector resolves it. */
   shortLink?: string;
   related?: React.ReactNode;
@@ -94,7 +97,9 @@ export function TrackPanel({ productId, shortLink, current, initial, related }: 
   // A product still waiting for its first price has nothing to tear off: show the form at once, so the visitor
   // sees straight away that they can set a price and get the first one sent to them.
   const [open, setOpen] = useState(current === null);
-  const [custom, setCustom] = useState(initial.target !== null && !presets.some((p) => p.target === initial.target));
+  const [custom, setCustom] = useState(initial.target !== null && !presets.some((p) => p.target === initial.target) && initial.target !== recentLow?.price);
+  const td = useTranslations("dates") as unknown as DatesT; // browsers often have no Kazakh month names
+  const lowDay = recentLow ? dayMonth(recentLow.day, td) : null;
   const [target, setTarget] = useState(String(initial.target ?? ""));
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null); // the button being saved
@@ -143,6 +148,15 @@ export function TrackPanel({ productId, shortLink, current, initial, related }: 
         <>
           <p className="preset-label" id={`${id}-p`}>{t("presetsLabel")}</p>
           <div className="presets" role="group" aria-labelledby={`${id}-p`}>
+            {recentLow && current !== null && (
+              <motion.button type="button" className={`preset preset-low${busy === "low" ? " is-busy" : ""}`} disabled={busy !== null}
+                onClick={() => { setCustom(false); track({ price: recentLow.price }, "low"); }}
+                initial={reduce ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.02 }}
+                whileTap={reduce ? undefined : { scale: 0.97 }}>
+                <span className="preset-pct">{t("presetLow", { date: lowDay! })}</span>
+                <span className="preset-price">{t("presetLowHint", { price: f(recentLow.price) })}</span>
+              </motion.button>
+            )}
             {presets.map((p, i) => (
               <motion.button key={p.from} type="button" className={`preset${busy === `p${p.from}` ? " is-busy" : ""}`} disabled={busy !== null}
                 onClick={() => { setCustom(false); track(p.target !== null ? { price: p.target } : { dropPct: p.from }, `p${p.from}`); }}
@@ -240,7 +254,7 @@ export function TrackPanel({ productId, shortLink, current, initial, related }: 
           <motion.div key="coupon" exit={{ opacity: 0, transition: { duration: 0 } }}>
             <TearCoupon onTorn={() => setTimeout(() => setOpen(true), 450)}>
               <div className="coupon-head"><span>{tr("couponLabel")}</span><span>№ {productId.slice(-4)}</span></div>
-              <div className="coupon-price">{presets[1]?.target != null ? f(presets[1].target) : "—"}</div>
+              <div className="coupon-price">{recentLow ? f(recentLow.price) : presets[1]?.target != null ? f(presets[1].target) : "—"}</div>
               <div className="coupon-hint">{tr("couponDrag")}</div>
             </TearCoupon>
           </motion.div>

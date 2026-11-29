@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import type { Metadata } from "next";
-import { isCityDependent, REFERENCE_CITY, CITY_LIST, type City, priceNotes, computeVerdict, formatTenge, moveDirection, MOVE_MIN_PCT } from "@baga/core";
+import { isCityDependent, REFERENCE_CITY, CITY_LIST, type City, priceNotes, computeVerdict, formatTenge, moveDirection, MOVE_MIN_PCT, recentLowTarget } from "@baga/core";
 import { getProductView } from "@/lib/product";
 import { ToWait } from "@/components/ProductReady";
 import { alreadyTracked } from "@/lib/catalog";
@@ -317,6 +317,7 @@ export default async function ProductPage({ params }: Props) {
       {/* Nothing to track on a delisted product: no alert can ever fire. */}
       {!v.delisted && (
         <TrackPanelLive productId={v.externalId} current={v.minPrice} ready={{ botReady: !!botUsername(), emailReady: emailReady() }}
+          recentLow={v.minPrice !== null ? recentLowTarget(v.history, v.minPrice, new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Almaty" }).format(new Date())) : null}
           related={<Related lists={await alreadyTracked(v.externalId, null, 6, v.title)} locale={L} />} />
       )}
       {!v.delisted && <TrackBar />}

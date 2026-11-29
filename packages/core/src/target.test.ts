@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DROP_PRESETS, minTarget, targetForDrop, targetTooLow } from "./target";
+import { DROP_PRESETS, minTarget, recentLowTarget, targetForDrop, targetTooLow } from "./target";
 
 describe("target presets", () => {
   it("take the smaller percentage of each range", () => {
@@ -26,4 +26,15 @@ describe("MAX_DROP_PCT", () => {
   it("never refuses a preset", () => {
     for (const p of DROP_PRESETS) expect(targetTooLow(724_999, targetForDrop(724_999, p.from)!)).toBe(false);
   });
+});
+
+describe("recentLowTarget", () => {
+  const h = [{ day: "2026-09-01", price: 70_000 }, { day: "2026-11-01", price: 92_000 }, { day: "2026-11-20", price: 95_000 }, { day: "2026-11-29", price: 90_000 }];
+  it("takes the lowest daily low of the last 60 days before today", () => {
+    expect(recentLowTarget(h, 100_000, "2026-11-29")).toEqual({ price: 92_000, day: "2026-11-01" });
+  });
+  it("offers nothing when the low is within 2% of today's price", () => {
+    expect(recentLowTarget([{ day: "2026-11-20", price: 99_000 }], 100_000, "2026-11-29")).toBeNull();
+  });
+  it("offers nothing without history", () => expect(recentLowTarget([], 100_000, "2026-11-29")).toBeNull());
 });

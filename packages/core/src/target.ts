@@ -26,3 +26,17 @@ export const MAX_DROP_PCT = 80;
 /** The lowest target allowed for this price, rounded up to whole tenge. */
 export const minTarget = (current: number): number => Math.ceil((current * (100 - MAX_DROP_PCT)) / 100);
 export const targetTooLow = (current: number, target: number): boolean => target < minTarget(current);
+
+/**
+ * A target this product has really reached lately (audit 29 Nov 2026: the median target sat 13% below the price while
+ * only one move in ten exceeds 5%, so 167 trackings got 10 alerts in a month). The lowest daily low of the last
+ * `days` days before today, offered when it is at least `minDropPct` below the current price and not an absurd low.
+ * An observed price, never a forecast.
+ */
+export function recentLowTarget(history: { day: string; price: number }[], current: number, today: string, days = 60, minDropPct = 2): { price: number; day: string } | null {
+  const from = new Date(Date.parse(`${today}T00:00:00Z`) - days * 86_400_000).toISOString().slice(0, 10);
+  let low: { price: number; day: string } | null = null;
+  for (const h of history) if (h.day >= from && h.day < today && (!low || h.price < low.price)) low = { price: h.price, day: h.day };
+  if (!low || low.price > current * (1 - minDropPct / 100) || targetTooLow(current, low.price)) return null;
+  return low;
+}

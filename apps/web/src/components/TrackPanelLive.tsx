@@ -7,8 +7,10 @@ import { TrackPanel, type TrackInitial } from "./TrackPanel";
  * everyone, so this visitor's own price, Telegram and email are read in the browser (/api/track?productId=) before
  * the coupon shows; on a failed read it shows as for a new visitor.
  */
-export function TrackPanelLive({ productId, current, ready, related }: {
+export function TrackPanelLive({ productId, current, ready, related, recentLow }: {
   productId: string; current: number | null; ready: { botReady: boolean; emailReady: boolean }; related?: React.ReactNode;
+  /** The lowest daily low of the last 60 days, when it is a realistic target (recentLowTarget). */
+  recentLow?: { price: number; day: string } | null;
 }) {
   const [initial, setInitial] = useState<TrackInitial | null>(null);
   useEffect(() => {
@@ -21,5 +23,5 @@ export function TrackPanelLive({ productId, current, ready, related }: {
     return () => { live = false; };
   }, [productId, ready]);
   if (!initial) return <div className="track-wait" aria-hidden />;
-  return <TrackPanel productId={productId} current={current} initial={initial} related={related} />;
+  return <TrackPanel productId={productId} current={current} initial={initial} related={related} recentLow={recentLow ?? null} />;
 }
