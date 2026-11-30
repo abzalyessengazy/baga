@@ -65,9 +65,8 @@ export function MarketReceipt() {
                   <div><dt><StatIcon name="people" />{t("valPeople")}</dt><dd><CountUp value={m!.people} format={count} duration={1.2} /></dd></div>
                   <div><dt><StatIcon name="eye" />{t("valWatched")}</dt><dd><CountUp value={m!.watched?.products ?? 0} format={count} duration={1.2} /></dd></div>
                   <div><dt><StatIcon name="down" />{t("valWant")}</dt><dd>{millions(m!.watched?.want ?? 0, t("mln"))}</dd></div>
-                  {/* Every drop BAĞA caught, all time, and the price messages people got (the owner, 30 Nov; docs/STATS.md). */}
-                  <div><dt><StatIcon name="check" />{t("valCaught")}</dt><dd className="is-caught"><CountUp value={m!.caught?.drops ?? 0} format={count} duration={1.2} /></dd>
-                    {m!.caught?.alertsSent ? <span className="mk-sub">{t("valSent", { n: m!.caught.alertsSent })}</span> : null}</div>
+                  {/* Every drop BAĞA caught, all time, in tenge (the owner, 30 Nov; docs/STATS.md). */}
+                  <div><dt><StatIcon name="check" />{t("valCaught")}</dt><dd className="is-caught">{millions(m!.caught?.amount ?? 0, t("mln"))}</dd></div>
                 </dl>
                 <p className="mk-catalog">{t("catalogLine", { products: m!.catalog.products, sellers: m!.catalog.sellers })}</p>
                 {/* The other stores we compare with (the owner, 15 Nov): their name chips, never their logos (CLAUDE.md design). */}

@@ -51,11 +51,11 @@ export interface Market {
    */
   watched: { products: number; want: number };
   /**
-   * «Поймали снижений» (the owner, 30 Nov 2026, in place of the tenge sum of alert drops): every drop BAĞA observed, all
-   * time, a product's daily low against its previous observed day, down by MOVE_MIN_PCT and plausible (Rule L's test);
-   * and the price messages sent to people (first price, target reached), the team's left out.
+   * «Поймали снижений» (the owner, 30 Nov 2026, in place of the tenge sum of alert drops, which stood still for days):
+   * every drop BAĞA observed, all time, a product's daily low against its previous observed day, down by MOVE_MIN_PCT
+   * and plausible (Rule L's test): the tenge it fell by, summed, how many drops and on how many products.
    */
-  caught: { drops: number; products: number; alertsSent: number };
+  caught: { amount: number; drops: number; products: number };
   /** Products seen in stock on the latest shift and on MARKET_CONFIG.lowsMinDays or more days, whose latest daily low is below every earlier one. */
   newLows: number;
   spread: { products: number; over10: number; over25: number; medianPct: number | null; top: MarketSpread[] };
@@ -197,16 +197,12 @@ export async function getMarket(sql: postgres.Sql, now = new Date()): Promise<Ma
     from trackings t left join product_state s on s.product_id = t.product_id
     where t.status = 'active' and t.watcher_id is not null
       and not exists (select 1 from watchers w where w.id = t.watcher_id and w.internal)`;
-  const [caught] = await sql<{ drops: number; products: number }[]>`
+  const [caught] = await sql<{ amount: number; drops: number; products: number }[]>`
     with days as (select product_id, (observed_at at time zone 'Asia/Almaty')::date as d, min(min_price) as low
                   from price_observations where min_price is not null group by 1, 2),
     pairs as (select product_id, low, lag(low) over (partition by product_id order by d) as was from days)
-    select count(*)::int as drops, count(distinct product_id)::int as products from pairs
+    select coalesce(sum(was - low), 0)::float8 as amount, count(*)::int as drops, count(distinct product_id)::int as products from pairs
     where was is not null and low < was and (was - low) * 100 >= ${MOVE_MIN_PCT} * was and low >= was * ${PLAUSIBLE_RATIO}::numeric`;
-  const [sent] = await sql<{ n: number }[]>`
-    select count(*)::int as n from notifications n join trackings t on t.id = n.tracking_id
-    where n.status = 'sent' and n.type in ('first_price', 'target_reached')
-      and not exists (select 1 from watchers w where w.id = t.watcher_id and w.internal)`;
   const deals = await weekMovers(sql, "down", c.deals);
   const picks = await picksOfDay(sql, moves, deals);
   const pick = picks[0] ?? null;
@@ -218,7 +214,7 @@ export async function getMarket(sql: postgres.Sql, now = new Date()): Promise<Ma
     latest: latest ?? { compared: 0, down: 0, up: 0 },
     people: people?.n ?? 0,
     watched: watched ?? { products: 0, want: 0 },
-    caught: { drops: caught?.drops ?? 0, products: caught?.products ?? 0, alertsSent: sent?.n ?? 0 },
+    caught: { amount: caught?.amount ?? 0, drops: caught?.drops ?? 0, products: caught?.products ?? 0 },
     newLows: lows?.n ?? 0,
     spread: { products: spread?.products ?? 0, over10: spread?.over10 ?? 0, over25: spread?.over25 ?? 0, medianPct: spread?.median ?? null, top },
     categories, deals, pick, picks, shops,
