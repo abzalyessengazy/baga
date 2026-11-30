@@ -64,8 +64,8 @@ products one run checks, so a slower pace does not shrink it. The receipt says �
 «Людей с BAĞA»: distinct browsers ever (events.vid, since 11 Nov 2026; the team's removed). «Товаров под наблюдением»:
 products with an active tracking, the team's left out. «Хотят сэкономить»: each active tracking's current price above
 its target, summed (the leaderboard's sum): what people want to save, not money saved; a target more than `MAX_DROP_PCT`
-below today's price is left out (the 6 ₸ target). «Поймали снижение» (20 Nov 2026, the owner): for every tracking whose target alert went out, the price when it began (a city tracking: that city's) minus the lowest price an alert reported, summed, plausible drops only (the alert at least `PLAUSIBLE_RATIO` of the start price) (view `caught_live`, `caughtSavings`, the owner report's «Drops caught»). It never shrinks: each caught drop is kept in the `caught_drops` ledger (migration 0042), so a tracking removed or bought, or a person deleting their data, still counts. A drop we told people about, not a confirmed purchase. The catalog (products,
-sellers) is one small line under them.
+below today's price is left out (the 6 ₸ target). «Поймали снижений» (30 Nov 2026, the owner, in place of the tenge sum of alert drops, which only moved when a target alert went out): every drop BAĞA observed, all time: a product's daily low against its previous observed day, down by `MOVE_MIN_PCT` and plausible (at least `PLAUSIBLE_RATIO` of the day before), Rule L's test over the whole history. Under it, «N уведомлений людям»: price messages sent (first price and target reached), the team's left out. The tenge sum of drops our alerts caught stays in the owner report's «Drops caught» (`caughtSavings`, ledger `caught_drops`). The catalog (every product we ever checked, in stock or not, since 30 Nov 2026; sellers in current offers) is one small
+line under them.
 
 ## Rule W: now against the previous 7 days (`weekMovers`, `packages/db/src/movers.ts`)
 

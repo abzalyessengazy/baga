@@ -738,7 +738,8 @@
     "valPeople": "BAĞA-мен адам",
     "valWatched": "Бақылаудағы тауар",
     "valWant": "Үнемдегісі келеді",
-    "valCaught": "Арзандауды ұстадық",
+    "valCaught": "Ұсталған арзандау",
+    "valSent": "адамдарға {n} хабарлама",
     "mln": "млн ₸",
     "catalogLine": "{products} тауар · {sellers} сатушы",
     "compareWith": "Бағаны салыстырамыз:"

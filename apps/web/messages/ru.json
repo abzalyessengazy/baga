@@ -738,7 +738,8 @@
     "valPeople": "Людей с BAĞA",
     "valWatched": "Товаров под наблюдением",
     "valWant": "Хотят сэкономить",
-    "valCaught": "Поймали снижение",
+    "valCaught": "Поймали снижений",
+    "valSent": "{n, plural, one {# уведомление} few {# уведомления} many {# уведомлений} other {# уведомления}} людям",
     "mln": "млн ₸",
     "catalogLine": "{products, plural, one {# товар} few {# товара} many {# товаров} other {# товара}} · {sellers, plural, one {# продавец} few {# продавца} many {# продавцов} other {# продавца}}",
     "compareWith": "Сверяем цены с"
