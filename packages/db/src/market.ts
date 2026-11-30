@@ -1,6 +1,7 @@
 import type postgres from "postgres";
 import { computeVerdict, liveShiftDay, MAX_DROP_PCT, MOVE_MIN_PCT, pickOrder, priceNote, sellerLabel, KASPI_VISIT_WINDOW_UTC, SELLER_RULES, type PriceNote, type SellerLabel } from "@baga/core";
 import { getDailyLows } from "./queries";
+import { caughtSavings } from "./savings";
 import { dayMoves, PLAUSIBLE_RATIO, stillMoving, weekMovers, type Mover } from "./movers";
 
 /** One product where sellers ask very different prices right now (offers of its latest check). */
@@ -50,13 +51,8 @@ export interface Market {
    * own sum). What people want to save, not money saved.
    */
   watched: { products: number; want: number };
-  /**
-   * «Поймали снижений» (the owner, 30 Nov 2026, in place of the tenge sum of alert drops, which stood still for days):
-   * every drop BAĞA observed, all time, a product's daily low against its previous observed day, down by MOVE_MIN_PCT
-   * and plausible (Rule L's test), and held: the next observed day's low no more than MOVE_MIN_PCT above it (a drop
-   * not yet followed by a check waits for one). The tenge it fell by, summed, how many drops and on how many products.
-   */
-  caught: { amount: number; drops: number; products: number };
+  /** «Поймали снижение» (the owner, 20 Nov 2026; kept 30 Nov): price drops our target alerts caught, summed (caughtSavings), and on how many products. */
+  caught: { amount: number; products: number };
   /** Products seen in stock on the latest shift and on MARKET_CONFIG.lowsMinDays or more days, whose latest daily low is below every earlier one. */
   newLows: number;
   spread: { products: number; over10: number; over25: number; medianPct: number | null; top: MarketSpread[] };
@@ -198,14 +194,7 @@ export async function getMarket(sql: postgres.Sql, now = new Date()): Promise<Ma
     from trackings t left join product_state s on s.product_id = t.product_id
     where t.status = 'active' and t.watcher_id is not null
       and not exists (select 1 from watchers w where w.id = t.watcher_id and w.internal)`;
-  const [caught] = await sql<{ amount: number; drops: number; products: number }[]>`
-    with days as (select product_id, (observed_at at time zone 'Asia/Almaty')::date as d, min(min_price) as low
-                  from price_observations where min_price is not null group by 1, 2),
-    pairs as (select product_id, low, lag(low) over (partition by product_id order by d) as was,
-                     lead(low) over (partition by product_id order by d) as nxt from days)
-    select coalesce(sum(was - low), 0)::float8 as amount, count(*)::int as drops, count(distinct product_id)::int as products from pairs
-    where was is not null and low < was and (was - low) * 100 >= ${MOVE_MIN_PCT} * was and low >= was * ${PLAUSIBLE_RATIO}::numeric
-      and nxt is not null and (nxt - low) * 100 <= ${MOVE_MIN_PCT} * low`;
+  const caught = await caughtSavings(sql);
   // Price messages people got (first price, target reached), the team's left out (the owner, 30 Nov 2026).
   const [sent] = await sql<{ n: number }[]>`
     select count(*)::int as n from notifications n join trackings t on t.id = n.tracking_id
@@ -222,7 +211,7 @@ export async function getMarket(sql: postgres.Sql, now = new Date()): Promise<Ma
     latest: latest ?? { compared: 0, down: 0, up: 0 },
     people: people?.n ?? 0,
     watched: watched ?? { products: 0, want: 0 },
-    caught: { amount: caught?.amount ?? 0, drops: caught?.drops ?? 0, products: caught?.products ?? 0 },
+    caught: { amount: caught.dropsCaught, products: caught.dropsCaughtProducts },
     newLows: lows?.n ?? 0,
     spread: { products: spread?.products ?? 0, over10: spread?.over10 ?? 0, over25: spread?.over25 ?? 0, medianPct: spread?.median ?? null, top },
     categories, deals, pick, picks, shops,
