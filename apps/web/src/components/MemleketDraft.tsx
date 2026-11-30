@@ -39,21 +39,21 @@ export function MemleketDraft() {
   const pick = (id: MkLot["id"]) => {
     setOpenId(id);
     if (window.matchMedia("(max-width: 900px)").matches) {
-      requestAnimationFrame(() => document.getElementById("mk-detail-title")?.closest("article")?.scrollIntoView({ behavior: "smooth", block: "start" }));
+      requestAnimationFrame(() => document.getElementById("mlk-detail-title")?.closest("article")?.scrollIntoView({ behavior: "smooth", block: "start" }));
     }
   };
 
   return (
-    <main className="wrap mk">
-      <header className="mk-hero">
-        <div className="mk-hero-top">
-          <span className="mk-eyebrow">{t("eyebrow")}</span>
-          <span className="mk-badge">{t("badge")}</span>
+    <main className="wrap mlk">
+      <header className="mlk-hero">
+        <div className="mlk-hero-top">
+          <span className="mlk-eyebrow">{t("eyebrow")}</span>
+          <span className="mlk-badge">{t("badge")}</span>
         </div>
-        <h1 className="mk-title">{t("title")}</h1>
-        <p className="mk-lead">{t("lead")}</p>
-        <p className="mk-sample">{t("sampleNote")}</p>
-        <dl className="mk-stats">
+        <h1 className="mlk-title">{t("title")}</h1>
+        <p className="mlk-lead">{t("lead")}</p>
+        <p className="mlk-sample">{t("sampleNote")}</p>
+        <dl className="mlk-stats">
           <div><dt>{t("stats.new")}</dt><dd>{MK_STATS.new.toLocaleString("ru-RU").replace(/ /g, " ")}</dd></div>
           <div><dt>{t("stats.fit")}</dt><dd>{MK_STATS.fit}</dd></div>
           <div><dt>{t("stats.sum")}</dt><dd>{f(MK_STATS.sum)}</dd></div>
@@ -61,35 +61,35 @@ export function MemleketDraft() {
         </dl>
       </header>
 
-      <section className="mk-board" aria-labelledby="mk-list-title">
-        <div className="mk-list">
-          <div className="mk-list-head">
-            <h2 id="mk-list-title">{t("listTitle")}</h2>
-            <p className="mk-hint">{t("listHint")}</p>
+      <section className="mlk-board" aria-labelledby="mlk-list-title">
+        <div className="mlk-list">
+          <div className="mlk-list-head">
+            <h2 id="mlk-list-title">{t("listTitle")}</h2>
+            <p className="mlk-hint">{t("listHint")}</p>
           </div>
-          <label className="mk-search">
+          <label className="mlk-search">
             <span className="sr-only">{t("searchLabel")}</span>
-            <input id="mk-q" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("search")} />
+            <input id="mlk-q" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("search")} />
           </label>
-          <div className="mk-cats" role="group" aria-label={t("listTitle")}>
+          <div className="mlk-cats" role="group" aria-label={t("listTitle")}>
             {CATS.map((c) => (
-              <button key={c} type="button" className="mk-cat" aria-pressed={cat === c} onClick={() => setCat(c)}>{t(`cats.${c}`)}</button>
+              <button key={c} type="button" className="mlk-cat" aria-pressed={cat === c} onClick={() => setCat(c)}>{t(`cats.${c}`)}</button>
             ))}
           </div>
-          {lots.length === 0 ? <p className="mk-empty">{t("empty")}</p> : (
-            <ul className="mk-lots">
+          {lots.length === 0 ? <p className="mlk-empty">{t("empty")}</p> : (
+            <ul className="mlk-lots">
               {lots.map((l) => (
                 <li key={l.id}>
-                  <button type="button" className="mk-lot" aria-pressed={lot?.id === l.id} onClick={() => pick(l.id)}>
-                    <span className="mk-lot-top">
-                      <span className="mk-lot-no">{t("lotNo", { no: l.no })}</span>
-                      <span className="mk-match" style={{ ["--m" as string]: `${l.match}%` }}>{t("match", { pct: l.match })}</span>
+                  <button type="button" className="mlk-lot" aria-pressed={lot?.id === l.id} onClick={() => pick(l.id)}>
+                    <span className="mlk-lot-top">
+                      <span className="mlk-lot-no">{t("lotNo", { no: l.no })}</span>
+                      <span className="mlk-match" style={{ ["--m" as string]: `${l.match}%` }}>{t("match", { pct: l.match })}</span>
                     </span>
-                    <span className="mk-lot-title">{t(`lots.${l.id}.title`)}</span>
-                    <span className="mk-lot-meta">{t(`lots.${l.id}.customer`)} · {t(`regions.${l.region}`)}</span>
-                    <span className="mk-lot-foot">
-                      <span className="mk-lot-budget">{f(l.budget)}</span>
-                      <span className="mk-lot-deadline">{t("deadline", { date: dayMonth(l.deadline, td) })}</span>
+                    <span className="mlk-lot-title">{t(`lots.${l.id}.title`)}</span>
+                    <span className="mlk-lot-meta">{t(`lots.${l.id}.customer`)} · {t(`regions.${l.region}`)}</span>
+                    <span className="mlk-lot-foot">
+                      <span className="mlk-lot-budget">{f(l.budget)}</span>
+                      <span className="mlk-lot-deadline">{t("deadline", { date: dayMonth(l.deadline, td) })}</span>
                     </span>
                   </button>
                 </li>
@@ -103,45 +103,45 @@ export function MemleketDraft() {
           onSoon={() => setNote(t("soonNote"))} note={note} />}
       </section>
 
-      <section className="mk-side-by-side">
-        <form className="mk-card mk-alerts" onSubmit={(e) => { e.preventDefault(); setSaved(true); }} aria-labelledby="mk-alerts-title">
-          <h2 id="mk-alerts-title">{t("alertsTitle")}</h2>
-          <p className="mk-text">{t("alertsText")}</p>
-          <div className="field"><label htmlFor="mk-kw">{t("kw")}</label><input id="mk-kw" placeholder={t("kwPlaceholder")} /></div>
-          <div className="mk-row">
+      <section className="mlk-side-by-side">
+        <form className="mlk-card mlk-alerts" onSubmit={(e) => { e.preventDefault(); setSaved(true); }} aria-labelledby="mlk-alerts-title">
+          <h2 id="mlk-alerts-title">{t("alertsTitle")}</h2>
+          <p className="mlk-text">{t("alertsText")}</p>
+          <div className="field"><label htmlFor="mlk-kw">{t("kw")}</label><input id="mlk-kw" placeholder={t("kwPlaceholder")} /></div>
+          <div className="mlk-row">
             <div className="field">
-              <label htmlFor="mk-region">{t("region")}</label>
-              <select id="mk-region" defaultValue="">
+              <label htmlFor="mlk-region">{t("region")}</label>
+              <select id="mlk-region" defaultValue="">
                 <option value="">{t("regionAny")}</option>
                 {(["almaty", "astana", "shymkent", "karaganda"] as const).map((r) => <option key={r} value={r}>{t(`regions.${r}`)}</option>)}
               </select>
             </div>
-            <div className="field"><label htmlFor="mk-min">{t("minBudget")}</label><input id="mk-min" inputMode="numeric" placeholder="1 000 000" /></div>
+            <div className="field"><label htmlFor="mlk-min">{t("minBudget")}</label><input id="mlk-min" inputMode="numeric" placeholder="1 000 000" /></div>
           </div>
           <button type="submit" className="btn btn-stamp">{t("save")}</button>
-          {saved && <p className="mk-note" role="status">{t("saved")}</p>}
+          {saved && <p className="mlk-note" role="status">{t("saved")}</p>}
         </form>
 
-        <div className="mk-card mk-news">
+        <div className="mlk-card mlk-news">
           <h2>{t("newsTitle")}</h2>
           <ul>
             {(["n1", "n2", "n3"] as const).map((n) => (
-              <li key={n}><span className="mk-when">{t(`news.${n}.when`)}</span><span>{t(`news.${n}.text`)}</span></li>
+              <li key={n}><span className="mlk-when">{t(`news.${n}.when`)}</span><span>{t(`news.${n}.text`)}</span></li>
             ))}
           </ul>
         </div>
       </section>
 
-      <section className="mk-features" aria-labelledby="mk-features-title">
-        <h2 id="mk-features-title">{t("featuresTitle")}</h2>
+      <section className="mlk-features" aria-labelledby="mlk-features-title">
+        <h2 id="mlk-features-title">{t("featuresTitle")}</h2>
         <ul>
           {(["f1", "f2", "f3", "f4", "f5", "f6"] as const).map((k) => (
             <li key={k}><strong>{t(`features.${k}.t`)}</strong><span>{t(`features.${k}.d`)}</span></li>
           ))}
         </ul>
         <h3>{t("sourcesTitle")}</h3>
-        <p className="mk-text">{t("sources")}</p>
-        <Link href="/" className="mk-back">{t("back")}</Link>
+        <p className="mlk-text">{t("sources")}</p>
+        <Link href="/" className="mlk-back">{t("back")}</Link>
       </section>
     </main>
   );
@@ -163,30 +163,30 @@ function LotDetail({ lot, f, following, onFollow, onSoon, note }: {
   const marketShare = Math.max(4, Math.min(100, Math.round((market / perUnit) * 100)));
 
   return (
-    <article className="mk-detail" aria-labelledby="mk-detail-title">
-      <div className="mk-detail-head">
-        <span className="mk-lot-no">{t("lotNo", { no: lot.no })} · {t(`methods.${lot.method}`)}</span>
-        <h2 id="mk-detail-title">{t(`${p}.title`)}</h2>
-        <p className="mk-lot-meta">{t(`${p}.customer`)} · {t(`regions.${lot.region}`)} · {t("deadline", { date: dayMonth(lot.deadline, td) })}</p>
-        <div className="mk-detail-figures">
+    <article className="mlk-detail" aria-labelledby="mlk-detail-title">
+      <div className="mlk-detail-head">
+        <span className="mlk-lot-no">{t("lotNo", { no: lot.no })} · {t(`methods.${lot.method}`)}</span>
+        <h2 id="mlk-detail-title">{t(`${p}.title`)}</h2>
+        <p className="mlk-lot-meta">{t(`${p}.customer`)} · {t(`regions.${lot.region}`)} · {t("deadline", { date: dayMonth(lot.deadline, td) })}</p>
+        <div className="mlk-detail-figures">
           <span><small>{t("budget")}</small>{f(lot.budget)}</span>
           <span><small>{t("qty", { qty: lot.qty, unit })}</small>{t("perUnit", { price: f(perUnit), unit })}</span>
         </div>
       </div>
 
-      <section className="mk-block">
-        <h3>{t("summaryTitle")} <span className="mk-ai">{t("ai")}</span></h3>
+      <section className="mlk-block">
+        <h3>{t("summaryTitle")} <span className="mlk-ai">{t("ai")}</span></h3>
         <p>{t(`${p}.summary`)}</p>
       </section>
 
-      <div className="mk-two">
-        <section className="mk-block">
+      <div className="mlk-two">
+        <section className="mlk-block">
           <h3>{t("reqTitle")}</h3>
-          <ul className="mk-checks">
+          <ul className="mlk-checks">
             {Array.from({ length: lot.reqs }, (_, i) => <li key={i}>{t(`${p}.req${i + 1}`)}</li>)}
           </ul>
         </section>
-        <section className="mk-block mk-risks">
+        <section className="mlk-block mlk-risks">
           <h3>{t("riskTitle")}</h3>
           <ul>
             {Array.from({ length: lot.risks }, (_, i) => <li key={i}>{t(`${p}.risk${i + 1}`)}</li>)}
@@ -194,36 +194,36 @@ function LotDetail({ lot, f, following, onFollow, onSoon, note }: {
         </section>
       </div>
 
-      <section className="mk-block">
+      <section className="mlk-block">
         <h3>{t("priceTitle")}</h3>
-        <div className="mk-bars" aria-hidden>
-          <div className="mk-bar"><span className="mk-bar-label">{t("budgetUnit")}</span><span className="mk-bar-track"><span className="mk-bar-fill is-budget" style={{ width: "100%" }} /></span><span className="mk-bar-val">{f(perUnit)}</span></div>
-          <div className="mk-bar"><span className="mk-bar-label">{t("marketUnit")}</span><span className="mk-bar-track"><span className="mk-bar-fill is-market" style={{ width: `${marketShare}%` }} /></span><span className="mk-bar-val">{f(market)}</span></div>
+        <div className="mlk-bars" aria-hidden>
+          <div className="mlk-bar"><span className="mlk-bar-label">{t("budgetUnit")}</span><span className="mlk-bar-track"><span className="mlk-bar-fill is-budget" style={{ width: "100%" }} /></span><span className="mlk-bar-val">{f(perUnit)}</span></div>
+          <div className="mlk-bar"><span className="mlk-bar-label">{t("marketUnit")}</span><span className="mlk-bar-track"><span className="mlk-bar-fill is-market" style={{ width: `${marketShare}%` }} /></span><span className="mlk-bar-val">{f(market)}</span></div>
         </div>
-        <p className="mk-text">{room > 0 ? t("roomText", { sum: f(room), pct: roomPct }) : null} {t("history", { pct: lot.historyDrop })}</p>
+        <p className="mlk-text">{room > 0 ? t("roomText", { sum: f(room), pct: roomPct }) : null} {t("history", { pct: lot.historyDrop })}</p>
       </section>
 
-      <section className="mk-block">
+      <section className="mlk-block">
         <h3>{t("suggestTitle")}</h3>
-        <p className="mk-hint">{t("suggestHint")}</p>
-        <ul className="mk-suggest">
+        <p className="mlk-hint">{t("suggestHint")}</p>
+        <ul className="mlk-suggest">
           {lot.suggestions.map((s, i) => (
             <li key={i}>
-              <span className={`mk-store is-${s.store}`}>{STORE_NAME[s.store]}</span>
-              <span className="mk-suggest-name">{t(`${p}.${s.key}`)}</span>
-              <span className="mk-suggest-price">{f(s.price)}</span>
-              <span className={`mk-fit${s.unmet ? " is-check" : ""}`}>{s.unmet ? `${t("check")}: ${t(`${p}.req${s.unmet}`)}` : `✓ ${t("fits")}`}</span>
+              <span className={`mlk-store is-${s.store}`}>{STORE_NAME[s.store]}</span>
+              <span className="mlk-suggest-name">{t(`${p}.${s.key}`)}</span>
+              <span className="mlk-suggest-price">{f(s.price)}</span>
+              <span className={`mlk-fit${s.unmet ? " is-check" : ""}`}>{s.unmet ? `${t("check")}: ${t(`${p}.req${s.unmet}`)}` : `✓ ${t("fits")}`}</span>
             </li>
           ))}
         </ul>
       </section>
 
-      <div className="mk-actions">
+      <div className="mlk-actions">
         <button type="button" className="btn btn-stamp" aria-pressed={following} onClick={onFollow}>{following ? t("following") : t("follow")}</button>
         <button type="button" className="btn btn-ghost" onClick={onSoon}>{t("draftBid")}</button>
         <button type="button" className="btn btn-ghost" onClick={onSoon}>{t("ask")}</button>
       </div>
-      {note && <p className="mk-note" role="status">{note}</p>}
+      {note && <p className="mlk-note" role="status">{note}</p>}
     </article>
   );
 }
