@@ -72,6 +72,8 @@ export function TrackPanel({ productId, shortLink, current, initial, related, re
   // price is set by someone with no channel, the next step opens as a sheet over the page, not a card further down. It
   // closes by itself once a channel works; «Не сейчас» (or Esc) puts it aside and the card stays on the coupon.
   const [sheet, setSheet] = useState(false);
+  // Telegram is the main way (30 Nov: 33 of 35 connections in 30 days); email and the browser fold behind a link.
+  const [others, setOthers] = useState(false);
   const sheetRef = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const d = sheetRef.current;
@@ -220,12 +222,14 @@ export function TrackPanel({ productId, shortLink, current, initial, related, re
           <p className="note">{waitTg ? t("telegramWaiting") : t("telegramHint")}</p>
         </>
       ) : !initial.emailReady ? <p className="note">{t("telegramSoon")}</p> : null}
-      {/* No Telegram, no email wanted: the browser itself (migration 0038). Hidden where the browser has none. */}
-      <PushConnect where="push" onOn={() => setPushOn(true)} />
-      {initial.emailReady && (
+      {tg.url && !others && mail === "form" ? (
+        <button type="button" className="link-btn channel-others" aria-expanded={false} onClick={() => setOthers(true)}>{t("otherWays")}</button>
+      ) : (
         <>
           {tg.url && <p className="or-rule"><span>{t("or")}</span></p>}
-          <EmailConnect initial={mailInitial} onState={setMail} />
+          {/* No Telegram, no email wanted: the browser itself (migration 0038). Hidden where the browser has none. */}
+          <PushConnect where="push" onOn={() => setPushOn(true)} />
+          {initial.emailReady && <EmailConnect initial={mailInitial} onState={setMail} />}
         </>
       )}
       {(tg.url || initial.emailReady) && <ConsentNote />}

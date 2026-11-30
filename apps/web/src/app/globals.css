@@ -564,6 +564,7 @@ a { color: inherit; }
 .link-btn { background: none; border: 0; padding: 0; font: inherit; cursor: pointer; }
 .or-rule { display: flex; align-items: center; gap: 10px; margin: 14px 0 4px; font-size: 0.75rem; color: var(--ink-faint); text-transform: uppercase; letter-spacing: 0.08em; }
 .or-rule::before, .or-rule::after { content: ""; flex: 1; border-top: 1.5px dashed var(--rule); }
+.channel-others { display: block; width: 100%; min-height: 44px; margin-top: 6px; text-align: center; font-size: 0.875rem; }
 .email-connect { margin-top: 10px; }
 .email-connect .field { margin-bottom: 10px; }
 .email-connect .track-actions { justify-content: flex-start; margin-top: 8px; }
