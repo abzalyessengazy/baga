@@ -9,7 +9,7 @@ import { queuedManualChecks, finishManualCheck, nextManualRetry, retryManualChec
 import { createMarketParser, snapshotOf, MarketParserError } from "./marketparser";
 import { refreshPages, checkedSince } from "./siteRefresh";
 import { renderStoreTargetTelegram, renderStoreTargetEmail, renderStoreTargetPush, type StoreTargetMessage } from "./storeTarget";
-import { pushSubscriptionsOf, pushWorked, dropPushSubscription, storeTargetInfo, recordCaughtDrops } from "@baga/db";
+import { pushSubscriptionsOf, pushWorked, dropPushSubscription, storeTargetInfo, recordCaughtDrops, moveBotVisits } from "@baga/db";
 import { accessCodeFor, dropUnusedKeys, saveSnapshot, claimNotifications, startSend, markSent, markFailed, tidyDeliveries, connectionOptions, requestProduct, attachShortLinkTrackings, weekMovers } from "@baga/db";
 import {
   evaluateAlert, isQuietProduct, VIEWED, priorityFor, newProductTurn, isStablePrice, isCalmPrice, isSteadyPrice, intervalFor, laterVariants, CALM, STABLE, STEADY, INTERVAL_MINUTES, PRIORITY_ORDER, USER_INTEREST, CATALOG, SEED_MIN_PRICE, backoffMinutes, isSuspiciousJump, type TrackingAlertState,
@@ -222,6 +222,9 @@ async function runManual() {
 }
 
 async function main() {
+  // Link scanners out of the visit counts, on every run (moveBotVisits; the owner, 30 Nov 2026). Never stops a run.
+  try { const bots = await moveBotVisits(sql); if (bots) console.log(JSON.stringify({ botVisitsMoved: bots })); }
+  catch (e) { console.log(`bot visits not moved: ${(e as Error).message}`); }
   if (MANUAL) return runManual();
   // Messages only, no Kaspi request: right after the store run (its «ваша цена есть на …» messages, migration 0040).
   if (process.argv.includes("--send")) { await sendQueued(); return; }

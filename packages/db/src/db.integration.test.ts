@@ -19,6 +19,7 @@ import { getShop, productSellers, saveShopFeedback } from "./shops";
 import { decideMatch, matchesToPrice, saveMatch, saveStorePrice, storeMarketplaceId, storeOffers, saveStoreCategories, storeCategories, saveListingPage, storeItems } from "./stores";
 import { claimDigest, digestDue, getBoard, getProfile, getProfileStats, saveProfile, setProfileFlags, stopDigestByChat, suggestFor } from "./profile";
 import { getPlatformStats } from "./stats";
+import { moveBotVisits } from "./funnel";
 import type { ProductSnapshot } from "@baga/kaspi";
 
 const url = process.env.TEST_DATABASE_URL;
@@ -259,6 +260,26 @@ describe.skipIf(!url)("database (disposable Postgres)", () => {
       expect(rows).toEqual([{ seller_id: null, outcome: "ok" }]);
       await saveShopFeedback(sql, { code: "c".repeat(20) }, "m1", "not_delivered");
       expect((await getShop(sql, "m1"))!.feedback).toMatchObject({ n: 1, not_delivered: 1, ok: 0 });
+    });
+  });
+
+  describe("link scanners (migration 0047)", () => {
+    it("moves a burst of one-visit fresh browsers from one source, keeps people and sessions that did more", async () => {
+      await sql`delete from events`; await sql`delete from bot_visits`;
+      const at = (sec: number) => new Date(Date.now() - 3_600_000 + sec * 1000);
+      for (const [i, s] of [0, 2, 4].entries()) // a burst: three fresh browsers in 4 s
+        await sql`insert into events (name, sid, vid, source, at) values ('visit', ${"botsession000000" + i}, ${"botvisitor000000" + i}, 'tiktok.com', ${at(s)})`;
+      // the same seconds, but this one opened a product: a person
+      await sql`insert into events (name, sid, vid, source, at) values ('visit', 'person0000000001', 'personvisitor001', 'tiktok.com', ${at(3)}), ('product_view', 'person0000000001', 'personvisitor001', 'tiktok.com', ${at(20)})`;
+      // one visit from the same source a minute later: not part of a burst
+      await sql`insert into events (name, sid, vid, source, at) values ('visit', 'lonely0000000001', 'lonelyvisitor001', 'tiktok.com', ${at(70)})`;
+      // a burst from 10 minutes ago is not settled yet
+      for (const i of [0, 1, 2]) await sql`insert into events (name, sid, source, at) values ('visit', ${"freshsession0000" + i}, 'tiktok.com', now() - interval '10 minutes')`;
+      expect(await moveBotVisits(sql)).toBe(3);
+      expect((await sql`select sid from bot_visits order by sid`).map((r) => r.sid)).toEqual(["botsession0000000", "botsession0000001", "botsession0000002"]);
+      const [left] = await sql<{ n: number }[]>`select count(*)::int as n from events`;
+      expect(left!.n).toBe(7);
+      expect(await moveBotVisits(sql)).toBe(0);
     });
   });
 

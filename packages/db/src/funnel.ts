@@ -22,6 +22,34 @@ export async function addEvent(sql: postgres.Sql, e: FunnelEvent): Promise<void>
 }
 
 /**
+ * Link scanners (migration 0047; the owner, 30 Nov 2026): BOT_BURST.min or more visits from one source within
+ * BOT_BURST.windowSec of each other, each a session with that visit only and a browser not seen in any other session,
+ * at least BOT_BURST.settleMinutes old (a person who goes on to open a product is never moved). They are moved from
+ * `events` to `bot_visits`, so every count leaves them out and nothing is lost. 30 Nov 2026: 35 visits in all, 15 of
+ * them TikTok's scanners after the BF post. Returns how many were moved; 0 before migration 0047 is applied.
+ */
+export const BOT_BURST = { windowSec: 10, min: 3, settleMinutes: 30, lookbackDays: 60 } as const;
+export async function moveBotVisits(sql: postgres.Sql): Promise<number> {
+  try {
+    const rows = await sql<{ n: number }[]>`
+      with one as (
+        select e.id, e.at, coalesce(e.source, 'direct') as src from events e
+        where e.name = 'visit' and e.at < now() - make_interval(mins => ${BOT_BURST.settleMinutes})
+          and e.at > now() - make_interval(days => ${BOT_BURST.lookbackDays})
+          and not exists (select 1 from events x where x.sid = e.sid and x.id <> e.id)
+          and not exists (select 1 from events y where y.vid = e.vid and y.sid <> e.sid)),
+      burst as (select o.id from one o
+        where (select count(*) from one p where p.src = o.src and abs(extract(epoch from p.at - o.at)) <= ${BOT_BURST.windowSec}) >= ${BOT_BURST.min}),
+      moved as (delete from events where id in (select id from burst) returning *)
+      insert into bot_visits select * from moved returning 1 as n`;
+    return rows.length;
+  } catch (e) {
+    if ((e as { code?: string }).code === "42P01") return 0; // bot_visits not created yet (migration 0047)
+    throw e;
+  }
+}
+
+/**
  * A real product view (DECISIONS.md, 2026-11-04 "Tracked first, real views, spread page refreshes"): only the
  * browser's product_view beacon marks a product viewed, which keeps it checked daily for 14 days. Server renders
  * (crawlers, link previews, prefetches) no longer count. Written at most once an hour per product.
