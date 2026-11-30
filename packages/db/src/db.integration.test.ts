@@ -278,7 +278,7 @@ describe.skipIf(!url)("database (disposable Postgres)", () => {
       expect(await moveBotVisits(sql)).toBe(3);
       expect((await sql`select sid from bot_visits order by sid`).map((r) => r.sid)).toEqual(["botsession0000000", "botsession0000001", "botsession0000002"]);
       const [left] = await sql<{ n: number }[]>`select count(*)::int as n from events`;
-      expect(left!.n).toBe(7);
+      expect(left!.n).toBe(6); // 9 inserted: the person (2), the lonely visit and the fresh burst (3) stay
       expect(await moveBotVisits(sql)).toBe(0);
     });
   });
