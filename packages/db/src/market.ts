@@ -26,7 +26,7 @@ export interface MarketPick {
 
 export interface Market {
   /** The whole catalog: every product we ever checked (the owner, 30 Nov 2026: in stock or not), distinct sellers in current offers, first observed day. */
-  catalog: { products: number; sellers: number; firstDay: string | null };
+  catalog: { products: number; sellers: number; firstDay: string | null; alertsSent: number };
   /** Rule D (docs/STATS.md): the latest shift, products checked, compared with an earlier day, and changed by MOVE_MIN_PCT. */
   day: string | null;
   checked: number;
@@ -53,7 +53,8 @@ export interface Market {
   /**
    * «Поймали снижений» (the owner, 30 Nov 2026, in place of the tenge sum of alert drops, which stood still for days):
    * every drop BAĞA observed, all time, a product's daily low against its previous observed day, down by MOVE_MIN_PCT
-   * and plausible (Rule L's test): the tenge it fell by, summed, how many drops and on how many products.
+   * and plausible (Rule L's test), and held: the next observed day's low no more than MOVE_MIN_PCT above it (a drop
+   * not yet followed by a check waits for one). The tenge it fell by, summed, how many drops and on how many products.
    */
   caught: { amount: number; drops: number; products: number };
   /** Products seen in stock on the latest shift and on MARKET_CONFIG.lowsMinDays or more days, whose latest daily low is below every earlier one. */
@@ -200,15 +201,22 @@ export async function getMarket(sql: postgres.Sql, now = new Date()): Promise<Ma
   const [caught] = await sql<{ amount: number; drops: number; products: number }[]>`
     with days as (select product_id, (observed_at at time zone 'Asia/Almaty')::date as d, min(min_price) as low
                   from price_observations where min_price is not null group by 1, 2),
-    pairs as (select product_id, low, lag(low) over (partition by product_id order by d) as was from days)
+    pairs as (select product_id, low, lag(low) over (partition by product_id order by d) as was,
+                     lead(low) over (partition by product_id order by d) as nxt from days)
     select coalesce(sum(was - low), 0)::float8 as amount, count(*)::int as drops, count(distinct product_id)::int as products from pairs
-    where was is not null and low < was and (was - low) * 100 >= ${MOVE_MIN_PCT} * was and low >= was * ${PLAUSIBLE_RATIO}::numeric`;
+    where was is not null and low < was and (was - low) * 100 >= ${MOVE_MIN_PCT} * was and low >= was * ${PLAUSIBLE_RATIO}::numeric
+      and nxt is not null and (nxt - low) * 100 <= ${MOVE_MIN_PCT} * low`;
+  // Price messages people got (first price, target reached), the team's left out (the owner, 30 Nov 2026).
+  const [sent] = await sql<{ n: number }[]>`
+    select count(*)::int as n from notifications n join trackings t on t.id = n.tracking_id
+    where n.status = 'sent' and n.type in ('first_price', 'target_reached')
+      and not exists (select 1 from watchers w where w.id = t.watcher_id and w.internal)`;
   const deals = await weekMovers(sql, "down", c.deals);
   const picks = await picksOfDay(sql, moves, deals);
   const pick = picks[0] ?? null;
   const down = moves.down.length, up = moves.up.length;
   return {
-    catalog: catalog ?? { products: 0, sellers: 0, firstDay: null },
+    catalog: { ...(catalog ?? { products: 0, sellers: 0, firstDay: null }), alertsSent: sent?.n ?? 0 },
     day: moves.day, checked: moves.checked, live: moves.live, asOf: moves.asOf?.toISOString() ?? null, todayCheck,
     compared: moves.compared, down, up, same: moves.compared - down - up,
     latest: latest ?? { compared: 0, down: 0, up: 0 },

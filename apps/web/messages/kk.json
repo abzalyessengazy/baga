@@ -740,7 +740,7 @@
     "valWant": "Үнемдегісі келеді",
     "valCaught": "Ұсталған арзандау",
     "mln": "млн ₸",
-    "catalogLine": "{products} тауар · {sellers} сатушы",
+    "catalogLine": "{products} тауар · {sellers} сатушы · адамдарға {alerts} хабарлама",
     "compareWith": "Бағаны салыстырамыз:"
   },
   "dates": {

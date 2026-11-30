@@ -68,7 +68,7 @@ export function MarketReceipt() {
                   {/* Every drop BAĞA caught, all time, in tenge (the owner, 30 Nov; docs/STATS.md). */}
                   <div><dt><StatIcon name="check" />{t("valCaught")}</dt><dd className="is-caught">{millions(m!.caught?.amount ?? 0, t("mln"))}</dd></div>
                 </dl>
-                <p className="mk-catalog">{t("catalogLine", { products: m!.catalog.products, sellers: m!.catalog.sellers })}</p>
+                <p className="mk-catalog">{t("catalogLine", { products: m!.catalog.products, sellers: m!.catalog.sellers, alerts: m!.catalog.alertsSent ?? 0 })}</p>
                 {/* The other stores we compare with (the owner, 15 Nov): their name chips, never their logos (CLAUDE.md design). */}
                 <p className="mk-stores">{t("compareWith")} <span className="store-chip is-halyk">Halyk Market</span> <span className="store-chip is-technodom">Technodom</span>{sulpakOn() && <> <span className="store-chip is-sulpak">Sulpak</span></>}</p>
                 {/* Every product's latest check against the one before it (Rule L, docs/STATS.md; the owner, 15 Nov): not

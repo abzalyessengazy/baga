@@ -740,7 +740,7 @@
     "valWant": "Хотят сэкономить",
     "valCaught": "Поймали снижений на",
     "mln": "млн ₸",
-    "catalogLine": "{products, plural, one {# товар} few {# товара} many {# товаров} other {# товара}} · {sellers, plural, one {# продавец} few {# продавца} many {# продавцов} other {# продавца}}",
+    "catalogLine": "{products, plural, one {# товар} few {# товара} many {# товаров} other {# товара}} · {sellers, plural, one {# продавец} few {# продавца} many {# продавцов} other {# продавца}} · {alerts, plural, one {# уведомление} few {# уведомления} many {# уведомлений} other {# уведомления}} людям",
     "compareWith": "Сверяем цены с"
   },
   "dates": {
