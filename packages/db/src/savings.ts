@@ -32,3 +32,35 @@ export async function recordCaughtDrops(sql: postgres.Sql): Promise<void> {
     select tracking_id, product_id, start_price, alert_price from caught_live
     on conflict (tracking_id) do update set alert_price = least(caught_drops.alert_price, excluded.alert_price)`;
 }
+
+/**
+ * «Ваша цена есть на Halyk Market / Technodom / Sulpak» told to real people (the owner, 2 Dec 2026; migration 0048): one
+ * per tracking and store match, and how much below Kaspi's lowest observed price the store's price was when the message
+ * went out, summed. Never shrinks (the store_caught ledger keeps a find after the tracking ends). Observed prices only.
+ * Zero until migration 0048 is applied.
+ */
+export interface StoreCaught { count: number; amount: number; products: number }
+
+export async function storeCaught(sql: postgres.Sql): Promise<StoreCaught> {
+  try {
+    const [r] = await sql<StoreCaught[]>`
+      with live as (select tracking_id, match_id, product_id, kaspi_price - store_price as below from store_caught_live),
+      every as (
+        select product_id, below from live
+        union all
+        select c.product_id, c.kaspi_price - c.store_price from store_caught c
+        where not exists (select 1 from live l where l.tracking_id = c.tracking_id and l.match_id = c.match_id))
+      select count(*)::int as count, coalesce(sum(below), 0)::float8 as amount, count(distinct product_id)::int as products from every`;
+    return r ?? { count: 0, amount: 0, products: 0 };
+  } catch (e) {
+    if ((e as { code?: string }).code === "42P01") return { count: 0, amount: 0, products: 0 };
+    throw e;
+  }
+}
+
+/** Writes newly told store finds to the ledger (after the worker's sends); a later, lower store price of the same pair counts. */
+export async function recordStoreCaught(sql: postgres.Sql): Promise<void> {
+  await sql`insert into store_caught (tracking_id, match_id, product_id, store, store_price, kaspi_price, sent_at)
+    select tracking_id, match_id, product_id, store, store_price, kaspi_price, sent_at from store_caught_live
+    on conflict (tracking_id, match_id) do update set store_price = least(store_caught.store_price, excluded.store_price)`;
+}

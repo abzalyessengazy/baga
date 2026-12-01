@@ -2,7 +2,7 @@ import type postgres from "postgres";
 import { personReliable } from "@baga/core";
 import { alertStats, type AlertStats } from "./alertStats";
 import { SIMILAR_REASONS } from "./stores";
-import { caughtSavings } from "./savings";
+import { caughtSavings, storeCaught } from "./savings";
 
 /**
  * The daily owner report (DECISIONS.md, 2026-11-11 "Daily owner report"): numbers read from the database only,
@@ -57,6 +57,8 @@ export interface OwnerReport {
   alerts24h: AlertStats;
   /** Tenge: start price minus alert price, per tracking; "saved" only where the person answered «Да, купил». */
   savings: { confirmed: number; confirmedCount: number; dropsCaught: number; dropsCaughtCount: number };
+  /** «Ваша цена есть на …» told (migration 0048): how many, and how far below Kaspi, summed. */
+  storeCaught?: { count: number; amount: number };
 }
 
 /** Kazakhstan is one zone, UTC+5, since March 2024: Almaty and Atyrau days are the same. */
@@ -195,6 +197,7 @@ export async function ownerReport(sql: postgres.Sql): Promise<OwnerReport> {
     from notifications`;
 
   const savings = await caughtSavings(sql);
+  const inStores = await storeCaught(sql);
 
   return {
     day, funnel, funnelWeek, utmVisits: utm?.n ?? 0, sources,
@@ -206,7 +209,7 @@ export async function ownerReport(sql: postgres.Sql): Promise<OwnerReport> {
     store: { startedAt: lastStore?.startedAt ?? null, requests: lastStore?.requests ?? 0, priced: lastStore?.priced ?? 0,
       failed: lastStore?.failed ?? 0, aborted: lastStore?.aborted ?? null, pendingMatches: cmp?.pending ?? 0,
       compared: cmp?.compared ?? 0, cheaperThere: cmp?.cheaper ?? 0 },
-    cityPrices24h: city?.n ?? 0, manual24h: manual!, people: people!, connect7d: connect7d!, alerts: alerts!, savings: savings!,
+    cityPrices24h: city?.n ?? 0, manual24h: manual!, people: people!, connect7d: connect7d!, alerts: alerts!, savings: savings!, storeCaught: { count: inStores.count, amount: inStores.amount },
   };
 }
 

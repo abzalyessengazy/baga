@@ -20,6 +20,8 @@ import { decideMatch, matchesToPrice, saveMatch, saveStorePrice, storeMarketplac
 import { claimDigest, digestDue, getBoard, getProfile, getProfileStats, saveProfile, setProfileFlags, stopDigestByChat, suggestFor } from "./profile";
 import { getPlatformStats } from "./stats";
 import { moveBotVisits } from "./funnel";
+import { queueStoreTargets } from "./storeTargets";
+import { recordStoreCaught, storeCaught } from "./savings";
 import type { ProductSnapshot } from "@baga/kaspi";
 
 const url = process.env.TEST_DATABASE_URL;
@@ -56,7 +58,7 @@ describe.skipIf(!url)("database (disposable Postgres)", () => {
   afterAll(async () => { await sql?.end(); });
 
   beforeEach(async () => {
-    await sql`truncate short_link_queue, manual_checks, city_prices, store_items, store_categories, store_prices, store_matches, store_runs, notifications, trackings, email_requests, watchers, seller_feedback, seller_daily, offers_current,
+    await sql`truncate short_link_queue, manual_checks, city_prices, store_items, store_categories, store_prices, store_matches, store_runs, store_caught, notifications, trackings, email_requests, watchers, seller_feedback, seller_daily, offers_current,
       sellers, price_observations, product_state, collection_schedule, products restart identity cascade`;
   });
 
@@ -444,6 +446,23 @@ describe.skipIf(!url)("database (disposable Postgres)", () => {
       return (await sql<{ id: number }[]>`select id from products where external_id = ${externalId}`)[0]!.id;
     }
 
+    it("tells a person their price is at Sulpak, and counts it below Kaspi for good (migration 0048)", async () => {
+      const mid = await storeMarketplaceId(sql, "sulpak");
+      const p = await product("300000009"); // Kaspi 50 000 ₸
+      const m = await saveMatch(sql, { productId: p, marketplaceId: mid, sku: "7", slug: "item-7", title: "Item 7", method: "exact", status: "confirmed" });
+      await saveStorePrice(sql, m.id, { price: 40_000, oldPrice: null, inStock: true });
+      const w = await watcher({ chat: 77 });
+      const [t] = await sql<{ id: string }[]>`insert into trackings (watcher_id, product_id, target_price, status) values (${w}, ${p}, 45000, 'active') returning id`;
+      expect(await queueStoreTargets(sql)).toBe(1);
+      expect(await queueStoreTargets(sql)).toBe(0); // the same price never twice
+      expect(await storeCaught(sql)).toEqual({ count: 0, amount: 0, products: 0 }); // queued, not sent yet
+      await sql`update notifications set status = 'sent', sent_at = now() where type = 'store_target'`;
+      expect(await storeCaught(sql)).toEqual({ count: 1, amount: 10_000, products: 1 });
+      await recordStoreCaught(sql);
+      await sql`delete from trackings where id = ${t!.id}`;
+      expect(await storeCaught(sql)).toEqual({ count: 1, amount: 10_000, products: 1 }); // kept in the ledger
+    });
+
     it("keeps one confirmed item per product; a second one waits for the owner", async () => {
       const mid = await storeMarketplaceId(sql, "technodom");
       const p = await product("300000001");
@@ -604,7 +623,7 @@ describe.skipIf(!url)("database (disposable Postgres)", () => {
     });
     it("baga_web only reads the collector's tables (migration 0044): no price history can be written from the site", async () => {
       await sql.begin(async (tx) => { await tx`set local role baga_web`; await tx`select 1 from price_observations limit 1`; });
-      for (const t of ["price_observations", "offers_current", "product_state", "store_prices", "city_prices", "caught_drops", "_migrations"]) {
+      for (const t of ["price_observations", "offers_current", "product_state", "store_prices", "city_prices", "caught_drops", "store_caught", "_migrations"]) {
         await expect(sql.begin(async (tx) => { await tx`set local role baga_web`; await tx.unsafe(`delete from ${t}`); }), t).rejects.toThrow(/permission denied/);
       }
     });

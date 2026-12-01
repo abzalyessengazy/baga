@@ -739,6 +739,7 @@
     "valWatched": "Товаров под наблюдением",
     "valWant": "Хотят сэкономить",
     "valCaught": "Поймали снижение",
+    "caughtStores": "+ ещё {n, plural, one {# раз} few {# раза} many {# раз} other {# раза}} нужная цена нашлась в других магазинах: на <b>{sum}</b> ниже Kaspi",
     "mln": "млн ₸",
     "catalogLine": "{products, plural, one {# товар} few {# товара} many {# товаров} other {# товара}} · {sellers, plural, one {# продавец} few {# продавца} many {# продавцов} other {# продавца}} · {alerts, plural, one {# уведомление} few {# уведомления} many {# уведомлений} other {# уведомления}} людям",
     "compareWith": "Сверяем цены с"

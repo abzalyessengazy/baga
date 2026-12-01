@@ -113,6 +113,7 @@ export function renderOwnerReport(r: OwnerReport, commits: Commit[], now = new D
   out.push("", "<b>Savings</b>");
   out.push(`Confirmed: ${formatTenge(r.savings.confirmed)} (${r.savings.confirmedCount} bought)`);
   out.push(`Drops caught: ${formatTenge(r.savings.dropsCaught)} on ${r.savings.dropsCaughtCount} products`);
+  out.push(`Found at other stores: ${r.storeCaught?.count ?? 0} times · ${formatTenge(r.storeCaught?.amount ?? 0)} below Kaspi`);
   const a = r.alerts24h;
   out.push(`Alerts 24 h: ${a.products} products · ${a.messages.sent} messages sent${a.messages.failed ? `, ${a.messages.failed} failed` : ""} · ${a.clicks} clicks`);
 

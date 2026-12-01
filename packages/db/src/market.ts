@@ -1,7 +1,7 @@
 import type postgres from "postgres";
 import { computeVerdict, liveShiftDay, MAX_DROP_PCT, MOVE_MIN_PCT, pickOrder, priceNote, sellerLabel, KASPI_VISIT_WINDOW_UTC, SELLER_RULES, type PriceNote, type SellerLabel } from "@baga/core";
 import { getDailyLows } from "./queries";
-import { caughtSavings } from "./savings";
+import { caughtSavings, storeCaught } from "./savings";
 import { dayMoves, PLAUSIBLE_RATIO, stillMoving, weekMovers, type Mover } from "./movers";
 
 /** One product where sellers ask very different prices right now (offers of its latest check). */
@@ -53,6 +53,8 @@ export interface Market {
   watched: { products: number; want: number };
   /** «Поймали снижение» (the owner, 20 Nov 2026; kept 30 Nov): price drops our target alerts caught, summed (caughtSavings), and on how many products. */
   caught: { amount: number; products: number };
+  /** Under it (the owner, 2 Dec 2026): how many times people were told their price is at Halyk Market, Technodom or Sulpak, and how far below Kaspi (storeCaught). */
+  storeCaught?: { count: number; amount: number };
   /** Products seen in stock on the latest shift and on MARKET_CONFIG.lowsMinDays or more days, whose latest daily low is below every earlier one. */
   newLows: number;
   spread: { products: number; over10: number; over25: number; medianPct: number | null; top: MarketSpread[] };
@@ -195,6 +197,7 @@ export async function getMarket(sql: postgres.Sql, now = new Date()): Promise<Ma
     where t.status = 'active' and t.watcher_id is not null
       and not exists (select 1 from watchers w where w.id = t.watcher_id and w.internal)`;
   const caught = await caughtSavings(sql);
+  const inStores = await storeCaught(sql);
   // Price messages people got (first price, target reached), the team's left out (the owner, 30 Nov 2026).
   const [sent] = await sql<{ n: number }[]>`
     select count(*)::int as n from notifications n join trackings t on t.id = n.tracking_id
@@ -212,6 +215,7 @@ export async function getMarket(sql: postgres.Sql, now = new Date()): Promise<Ma
     people: people?.n ?? 0,
     watched: watched ?? { products: 0, want: 0 },
     caught: { amount: caught.dropsCaught, products: caught.dropsCaughtProducts },
+    storeCaught: { count: inStores.count, amount: inStores.amount },
     newLows: lows?.n ?? 0,
     spread: { products: spread?.products ?? 0, over10: spread?.over10 ?? 0, over25: spread?.over25 ?? 0, medianPct: spread?.median ?? null, top },
     categories, deals, pick, picks, shops,

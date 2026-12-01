@@ -68,6 +68,10 @@ export function MarketReceipt() {
                   {/* What alerts already caught (the owner, 20 Nov): drops to people's own price, never shrinks when a tracking ends. */}
                   <div><dt><StatIcon name="check" />{t("valCaught")}</dt><dd className="is-caught">{millions(m!.caught?.amount ?? 0, t("mln"))}</dd></div>
                 </dl>
+                {/* «Ваша цена есть на Halyk Market / Technodom / Sulpak» told so far (the owner, 2 Dec 2026; docs/STATS.md), shown from the first one. */}
+                {(m!.storeCaught?.count ?? 0) > 0 && (
+                  <p className="mk-caught-stores">{t.rich("caughtStores", { n: m!.storeCaught!.count, sum: `${count(m!.storeCaught!.amount)} ₸`, b: (c) => <b>{c}</b> })}</p>
+                )}
                 <p className="mk-catalog">{t("catalogLine", { products: m!.catalog.products, sellers: m!.catalog.sellers, alerts: m!.catalog.alertsSent ?? 0 })}</p>
                 {/* The other stores we compare with (the owner, 15 Nov): their name chips, never their logos (CLAUDE.md design). */}
                 <p className="mk-stores">{t("compareWith")} <span className="store-chip is-halyk">Halyk Market</span> <span className="store-chip is-technodom">Technodom</span>{sulpakOn() && <> <span className="store-chip is-sulpak">Sulpak</span></>}</p>

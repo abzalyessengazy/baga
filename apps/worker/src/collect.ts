@@ -9,7 +9,7 @@ import { queuedManualChecks, finishManualCheck, nextManualRetry, retryManualChec
 import { createMarketParser, snapshotOf, MarketParserError } from "./marketparser";
 import { refreshPages, checkedSince } from "./siteRefresh";
 import { renderStoreTargetTelegram, renderStoreTargetEmail, renderStoreTargetPush, type StoreTargetMessage } from "./storeTarget";
-import { pushSubscriptionsOf, pushWorked, dropPushSubscription, storeTargetInfo, recordCaughtDrops, moveBotVisits } from "@baga/db";
+import { pushSubscriptionsOf, pushWorked, dropPushSubscription, storeTargetInfo, recordCaughtDrops, recordStoreCaught, moveBotVisits } from "@baga/db";
 import { accessCodeFor, dropUnusedKeys, saveSnapshot, claimNotifications, startSend, markSent, markFailed, tidyDeliveries, connectionOptions, requestProduct, attachShortLinkTrackings, weekMovers } from "@baga/db";
 import {
   evaluateAlert, isQuietProduct, VIEWED, priorityFor, newProductTurn, isStablePrice, isCalmPrice, isSteadyPrice, intervalFor, laterVariants, CALM, STABLE, STEADY, INTERVAL_MINUTES, PRIORITY_ORDER, USER_INTEREST, CATALOG, SEED_MIN_PRICE, backoffMinutes, isSuspiciousJump, type TrackingAlertState,
@@ -873,6 +873,8 @@ async function sendQueued(full = true) {
   await sendPushQueued();
   // «Поймали снижение» never shrinks: what the alerts caught goes into the ledger (migration 0042).
   if (full) await recordCaughtDrops(sql).catch((e) => console.error(`caught drops: ${e}`));
+  // And the store finds told («ваша цена есть на …», migration 0048); fails quietly until the migration is applied.
+  if (full) await recordStoreCaught(sql).catch((e) => { if ((e as { code?: string }).code !== "42P01") console.error(`store caught: ${e}`); });
 }
 async function sendAfterCheck() {
   if (Date.now() - lastFullSend >= FULL_SEND_EVERY_MS) await sendQueued(true);
