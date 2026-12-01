@@ -17,7 +17,7 @@ import { requestManualCheck, finishManualCheck, queuedManualChecks, nextManualRe
 import { cityChecksDue, saveCityPrice, latestCityPrice, noteCityView, cityDailyLows } from "./cities";
 import { getShop, productSellers, saveShopFeedback } from "./shops";
 import { decideMatch, matchesToPrice, saveMatch, saveStorePrice, storeMarketplaceId, storeOffers, saveStoreCategories, storeCategories, saveListingPage, storeItems } from "./stores";
-import { claimDigest, digestDue, getBoard, getProfile, getProfileStats, saveProfile, setProfileFlags, stopDigestByChat, suggestFor } from "./profile";
+import { claimDigest, digestDue, getBoard, getProfile, getProfileStats, saveProfile, setProfileFlags, stopDigestByChat, suggestFor, targetMetFor } from "./profile";
 import { getPlatformStats } from "./stats";
 import { moveBotVisits } from "./funnel";
 import { queueStoreTargets } from "./storeTargets";
@@ -461,6 +461,18 @@ describe.skipIf(!url)("database (disposable Postgres)", () => {
       await recordStoreCaught(sql);
       await sql`delete from trackings where id = ${t!.id}`;
       expect(await storeCaught(sql)).toEqual({ count: 1, amount: 10_000, products: 1 }); // kept in the ledger
+    });
+
+    it("tells a person with no channel that their price is already at a store or on Kaspi (2 Dec 2026)", async () => {
+      const mid = await storeMarketplaceId(sql, "halyk");
+      const a = await product("300000010"), b = await product("300000011"); // Kaspi 50 000 ₸ each
+      const m = await saveMatch(sql, { productId: a, marketplaceId: mid, sku: "8", slug: "item-8", title: "Item 8", method: "exact", status: "confirmed" });
+      await saveStorePrice(sql, m.id, { price: 44_000, oldPrice: null, inStock: true });
+      const w = await watcher();
+      await sql`insert into trackings (watcher_id, product_id, target_price, status) values (${w}, ${a}, 45000, 'active'), (${w}, ${b}, 50000, 'active')`;
+      expect(await targetMetFor(sql, w)).toEqual({ kaspi: 1, stores: 1, store: "Halyk Market" });
+      await sql`update store_prices set in_stock = false`;
+      expect(await targetMetFor(sql, w)).toEqual({ kaspi: 1, stores: 0, store: null });
     });
 
     it("keeps one confirmed item per product; a second one waits for the owner", async () => {

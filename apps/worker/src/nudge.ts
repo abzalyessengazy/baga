@@ -1,7 +1,7 @@
 import postgres from "postgres";
 import { randomBytes } from "node:crypto";
 import { claimDigest, connectionOptions, digestDue, suggestFor, accessCodeFor } from "@baga/db";
-import { almatyDay, DIGEST } from "@baga/core";
+import { almatyDay, DIGEST, digestSendHour } from "@baga/core";
 import { env } from "./env";
 import { sendViaResend } from "./email";
 import { renderEmailDigest, renderTelegramDigest } from "./nudge-render";
@@ -24,6 +24,8 @@ const sql = postgres(url, { max: 1, idle_timeout: 5, ...connectionOptions(url) }
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 async function main() {
+  // Never at night (DIGEST.sendFromHour–sendUntilHour Almaty): a late backup run sends nothing, the next day's run does.
+  if (!dry && !teamTest && !digestSendHour(new Date())) { console.log("[nudge] outside 09:00–22:00 Almaty: nothing sent"); return; }
   let due;
   try {
     due = await digestDue(sql, 200, { team: teamTest });

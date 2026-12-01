@@ -17,7 +17,7 @@ const HIDDEN = "baga.alertsBar";
 export function AlertsBar() {
   const t = useTranslations("alertsBar");
   const path = usePathname();
-  const [state, setState] = useState<{ count: number; url: string | null; pending: string | null } | null>(null);
+  const [state, setState] = useState<{ count: number; url: string | null; pending: string | null; met: { kaspi: number; stores: number; store: string | null } | null } | null>(null);
   const [hidden, setHidden] = useState(true);
 
   useEffect(() => {
@@ -26,7 +26,7 @@ export function AlertsBar() {
     const check = (fresh = false) => loadMyProfile(fresh).then((me) => {
       if (!live) return;
       const a = me?.alerts, n = me?.stats?.tracked ?? 0;
-      setState(a && !a.telegram && !a.email && !a.push && n > 0 && !me?.profile?.internal ? { count: n, url: a.telegramUrl, pending: a.emailPending ?? null } : null);
+      setState(a && !a.telegram && !a.email && !a.push && n > 0 && !me?.profile?.internal ? { count: n, url: a.telegramUrl, pending: a.emailPending ?? null, met: a.met ?? null } : null);
     });
     check();
     // The email form or the bot changed something on this page: read again.
@@ -41,7 +41,8 @@ export function AlertsBar() {
   const hide = () => { setHidden(true); try { sessionStorage.setItem(HIDDEN, "1"); } catch { /* private mode */ } };
   return (
     <div className="alerts-bar" role="status">
-      <p className="alerts-bar-text"><span aria-hidden>🔔</span> {state.pending ? t("pending", { email: state.pending }) : t("text", { count: state.count })}</p>
+      <p className="alerts-bar-text"><span aria-hidden>🔔</span> {state.pending ? t("pending", { email: state.pending })
+        : state.met?.kaspi ? t("metKaspi") : state.met?.stores && state.met.store ? t("metStore", { store: state.met.store }) : t("text", { count: state.count })}</p>
       <div className="alerts-bar-actions">
         {state.url && (
           <a className="btn btn-stamp alerts-bar-tg" href={state.url} target="_blank" rel="noopener" onClick={() => track("channel_tap", { detail: "telegram_bar" })}>{t("telegram")}</a>

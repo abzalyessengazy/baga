@@ -28,10 +28,12 @@ export interface TrackInitial {
  * range is then saved as a percentage and becomes a price with the first one (DECISIONS.md, 2026-11-03).
  * `related` (similar products others track) appears once a price is set.
  */
-export function TrackPanel({ productId, shortLink, current, initial, related, recentLow = null }: {
+export function TrackPanel({ productId, shortLink, current, initial, related, recentLow = null, storeLow = null }: {
   productId: string; current: number | null; initial: TrackInitial;
   /** A price this product really had in the last 60 days (audit 29 Nov 2026): offered first, and the coupon's price. */
   recentLow?: { price: number; day: string } | null;
+  /** The cheapest exactly matched store price on the page: when it meets the visitor's price, the connect step says so. */
+  storeLow?: { name: string; price: number } | null;
   /** On a short link's waiting page: the tracking waits on the link until the collector resolves it. */
   shortLink?: string;
   related?: React.ReactNode;
@@ -215,6 +217,10 @@ export function TrackPanel({ productId, shortLink, current, initial, related, re
   const channelSteps = (
     <>
       <p className="channel-title" id={`${id}-ch`}>{t("channelTitle")}</p>
+      {/* Their price is already here and nobody can tell them (the owner, 2 Dec 2026): say it first. */}
+      {tracked?.price != null && (current !== null && current <= tracked.price
+        ? <p className="channel-met">{t("metKaspi", { price: f(current) })}</p>
+        : storeLow && storeLow.price <= tracked.price ? <p className="channel-met">{t("metStore", { store: storeLow.name, price: f(storeLow.price) })}</p> : null)}
       <p className="channel-text">{mail === "sent" ? t("channelConfirm") : t("channelText")}</p>
       {tg.url ? (
         <>

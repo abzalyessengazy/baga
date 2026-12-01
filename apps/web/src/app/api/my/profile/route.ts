@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { cleanNickname, isAvatar, isInterest, isSaveGoal, isVisitReason, levelFor, nicknameError } from "@baga/core";
-import { getSql, getProfile, getProfileStats, saveProfile, setProfileFlags } from "@baga/db";
+import { getSql, getProfile, getProfileStats, saveProfile, setProfileFlags, targetMetFor } from "@baga/db";
 import { allow } from "@/lib/rateLimit";
 import { clientIp } from "@/lib/turnstile";
 import { currentWatcher, ensureWatcher, telegramConnectUrl } from "@/lib/watcher";
@@ -24,7 +24,9 @@ export async function GET() {
     const alerts = { telegram: !!w.telegramChatId, email: !!w.emailConfirmed, push: w.push,
       // An address waiting for its «Подтвердить» (17 Nov: the bar said «некуда прислать» right after the email was sent).
       emailPending: !w.emailConfirmed && w.email ? w.email : null,
-      telegramUrl: !w.telegramChatId && !w.emailConfirmed && !w.push && stats.tracked > 0 ? await telegramConnectUrl(w) : null };
+      telegramUrl: !w.telegramChatId && !w.emailConfirmed && !w.push && stats.tracked > 0 ? await telegramConnectUrl(w) : null,
+      // Their price is already there and nobody can tell them (2 Dec 2026): the bar says so.
+      met: !w.telegramChatId && !w.emailConfirmed && !w.push && stats.tracked > 0 ? await targetMetFor(sql, w.id).catch(() => null) : null };
     return NextResponse.json({ watcher: true, profile, stats, level: levelFor(stats.tracked), alerts }, { headers });
   } catch (e) {
     console.error(`[profile] ${e}`);

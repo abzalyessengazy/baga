@@ -71,7 +71,14 @@ export function levelFor(tracked: number): { id: LevelId; index: number; next: {
 export const potentialSaving = (now: number | null, target: number | null) => (now !== null && target !== null && now > target ? now - target : 0);
 
 /** The 3-day note: how a product's price moved since the reference. */
-export const DIGEST = { everyDays: 3, /** A daily job drifts: due from this many hours after the last note. */ dueHours: 68, maxItems: 5, suggestions: 3 } as const;
+export const DIGEST = { everyDays: 3, /** A daily job drifts: due from this many hours after the last note. */ dueHours: 68, maxItems: 5, suggestions: 3,
+  /** Sent only from 09:00 to 21:59 Almaty (2 Dec 2026: GitHub started the backup schedule 13 h late, notes went out at 04:36 and 07:51). */
+  sendFromHour: 9, sendUntilHour: 22 } as const;
+/** Whether a 3-day note may go out now (Almaty time, UTC+5 all year). */
+export function digestSendHour(now: Date): boolean {
+  const h = (now.getUTCHours() + 5) % 24;
+  return h >= DIGEST.sendFromHour && h < DIGEST.sendUntilHour;
+}
 export type DigestMood = "down" | "up" | "stable";
 /** One mood for the whole note: any drop is the news; else any rise; else stable. */
 export function digestMood(moves: (-1 | 0 | 1)[]): DigestMood {

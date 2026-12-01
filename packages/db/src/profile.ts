@@ -1,5 +1,6 @@
 import type postgres from "postgres";
 import { DIGEST, INTERESTS, MAX_DROP_PCT, moveDirection, type Interest } from "@baga/core";
+import { STORE_PRICES } from "./stores";
 
 /**
  * Profiles, the leaderboard and the 3-day note (DECISIONS.md, 2026-11-13; migration 0027). Every number is a sum of
@@ -207,4 +208,30 @@ export async function claimDigest(sql: postgres.Sql, watcherId: string): Promise
   const r = await sql`update watchers set digest_sent_at = now()
     where id = ${watcherId} and digest and coalesce(digest_sent_at, created_at) < now() - make_interval(hours => ${DIGEST.dueHours})`;
   return r.count > 0;
+}
+
+/**
+ * For the reminder bar of someone with no channel (AlertsBar; the owner, 2 Dec 2026: on 1 Dec two people's prices
+ * were at Halyk Market and nobody could tell them): how many of their active trackings have the price now, on Kaspi
+ * (current lowest, in stock) or at an exactly matched store (fresh, in stock, the same freshness the product page
+ * shows), and the cheapest store with one. Observed prices only.
+ */
+export interface TargetMet { kaspi: number; stores: number; store: string | null }
+export async function targetMetFor(sql: postgres.Sql, watcherId: string): Promise<TargetMet> {
+  const [r] = await sql<TargetMet[]>`
+    with mine as (
+      select t.product_id, t.target_price from trackings t
+      where t.watcher_id = ${watcherId} and t.status = 'active' and t.target_price is not null and coalesce(t.city, 'almaty') = 'almaty'),
+    st as (
+      select distinct on (mine.product_id) mine.product_id, mk.name
+      from mine join store_matches m on m.product_id = mine.product_id and m.status = 'confirmed'
+      join marketplaces mk on mk.id = m.marketplace_id
+      join lateral (select price, in_stock, observed_at from store_prices where match_id = m.id order by observed_at desc limit 1) sp on true
+      where sp.in_stock and sp.price <= mine.target_price and sp.observed_at > now() - make_interval(hours => ${STORE_PRICES.showMaxAgeHours})
+      order by mine.product_id, sp.price)
+    select (select count(*)::int from mine join product_state s on s.product_id = mine.product_id
+              where s.in_stock and s.current_min_price <= mine.target_price) as kaspi,
+           (select count(*)::int from st) as stores,
+           (select name from st limit 1) as store`;
+  return r ?? { kaspi: 0, stores: 0, store: null };
 }

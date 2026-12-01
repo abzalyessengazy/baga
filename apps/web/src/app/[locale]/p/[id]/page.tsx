@@ -317,6 +317,7 @@ export default async function ProductPage({ params }: Props) {
       {/* Nothing to track on a delisted product: no alert can ever fire. */}
       {!v.delisted && (
         <TrackPanelLive productId={v.externalId} current={v.minPrice} ready={{ botReady: !!botUsername(), emailReady: emailReady() }}
+          storeLow={local ? null : (() => { const o = v.elsewhere.filter((x) => x.kind === "exact").sort((a, b) => a.price - b.price)[0]; return o ? { name: o.name, price: o.price } : null; })()}
           recentLow={v.minPrice !== null ? recentLowTarget(v.history, v.minPrice, new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Almaty" }).format(new Date())) : null}
           related={<Related lists={await alreadyTracked(v.externalId, null, 6, v.title)} locale={L} />} />
       )}

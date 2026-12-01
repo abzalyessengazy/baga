@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanNickname, digestMood, levelFor, nicknameError, potentialSaving } from "./profile";
+import { cleanNickname, digestMood, digestSendHour, levelFor, nicknameError, potentialSaving } from "./profile";
 
 describe("nickname", () => {
   it("accepts ordinary nicknames in any alphabet", () => {
@@ -38,5 +38,15 @@ describe("savings and mood", () => {
     expect(digestMood([0, 1])).toBe("up");
     expect(digestMood([0, 0])).toBe("stable");
     expect(digestMood([])).toBe("stable");
+  });
+});
+
+describe("3-day note send hours", () => {
+  it("sends from 09:00 to 21:59 Almaty only", () => {
+    expect(digestSendHour(new Date("2026-12-01T23:36:00Z"))).toBe(false); // 04:36 Almaty
+    expect(digestSendHour(new Date("2026-12-01T02:51:00Z"))).toBe(false); // 07:51
+    expect(digestSendHour(new Date("2026-12-01T04:00:00Z"))).toBe(true); // 09:00
+    expect(digestSendHour(new Date("2026-12-01T16:59:00Z"))).toBe(true); // 21:59
+    expect(digestSendHour(new Date("2026-12-01T17:00:00Z"))).toBe(false); // 22:00
   });
 });
