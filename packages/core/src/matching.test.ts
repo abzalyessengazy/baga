@@ -55,6 +55,11 @@ describe("exact product matching (DECISIONS 2026-11-07)", () => {
     expect(mismatch("Наушники HONOR x7 play белый + x7 play белый", storeTokens("naushniki-honor-choice-x7-play-white-1",
       "Наушники Honor Choice X7 Play White"), "Наушники Honor Choice X7 Play White")).toBe("two items");
     expect(twoOfTheSame("Смартфон Apple iPhone 17 Pro 256Gb темно-синий + подарок")).toBe(false);
+    // 2 Dec 2026 audit: a demo unit and a set with another product are not the item.
+    expect(mismatch("Смартфон Apple iPhone 16 Plus 128Gb NanoSIM+eSIM черный", storeTokens("smartfon-apple-iphone-16-plus-128gb-black-3n348zf-a-demo",
+      "Смартфон Apple iPhone 16 Plus 128GB Black (3N348ZF/A) Demo"), "Смартфон Apple iPhone 16 Plus 128GB Black (3N348ZF/A) Demo")).toBe("demo unit");
+    expect(mismatch("Наушники HONOR Earbuds X8 белый", storeTokens("komplekt-honor-choice-earbuds-x8-white-honor-pad-x9",
+      "Комплект HONOR CHOICE Earbuds X8 white &#x2B; HONOR Pad X9 11,5\" 4/128GB Space Gray"), "Комплект HONOR CHOICE Earbuds X8 white &#x2B; HONOR Pad X9 11,5\" 4/128GB Space Gray")).toBe("bundle");
     differ("Пылесос Dyson V12 Slim Absolute серый", "pylesos-dyson-v12-sv46-detect-slim-absolute-1");
     differ("Смартфон Xiaomi Redmi 13 8 ГБ/256 ГБ черный", "smartfon-xiaomi-redmi-note-13-8-256gb-black-1");
   });

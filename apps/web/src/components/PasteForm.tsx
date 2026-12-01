@@ -214,6 +214,12 @@ export const PasteForm = forwardRef<HTMLInputElement>(function PasteForm(_, ref)
           {error ? te(error) : clipFailed && !value ? t("pasteManual") : t("pasteHint")}
         </p>
       )}
+      {/* The bot check failed (2 Dec 2026: 6 of 115 pastes in a week, phones, likely in-app browsers; 2 of 4 people
+          left): the name search needs no check, so offer it right here. */}
+      {!busy && (error === "check_failed" || error === "check_blocked") && (
+        <button type="button" className="link-btn paste-fallback"
+          onClick={() => { setValue(""); write(""); setError(null); inputRef.current?.focus(); }}>{t("checkFallback")}</button>
+      )}
       {showSearch && (
         <div id={`${id}-results`} className="search-panel" aria-live="polite">
           {results.length > 0 ? (

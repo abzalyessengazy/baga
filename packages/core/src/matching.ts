@@ -140,6 +140,11 @@ export function mismatch(kaspiTitle: string, store: string[], storeTitle?: strin
   // (23 Nov 2026 audit); Halyk's matcher already refused it.
   if (/iphone/i.test(kaspiTitle) && /dual\s*sim/i.test(kaspiTitle) && !(set.has("dual") && set.has("sim"))) return "SIM version differs";
   if (twoOfTheSame(kaspiTitle)) return "two items";
+  // 2 Dec 2026 audit: a shop's demo unit (Sulpak «… Black (3N348ZF/A) Demo») and a set with another product
+  // («Комплект HONOR CHOICE Earbuds X8 + HONOR Pad X9») are not the item on Kaspi.
+  const st = (storeTitle ?? "").toLowerCase(), kt = kaspiTitle.toLowerCase();
+  if (/(^|[^a-z])demo([^a-z]|$)|демо/.test(st) && !/(^|[^a-z])demo([^a-z]|$)|демо/.test(kt)) return "demo unit";
+  if (/комплект|&#x2b;|\s\+\s/.test(st) && !/комплект|\+/.test(kt)) return "bundle";
   const ours = new Set(tok);
   const num = (x: string | undefined) => !!x && /^\d+(gb|tb)?$/.test(x);
   for (let i = 0; i < store.length; i++) {

@@ -1566,3 +1566,4 @@ span.ticker-thumb { background: var(--paper-shade); box-shadow: none; }
 .from-video-more { margin: 2px 0 0; font-size: 0.9375rem; }
 .from-video-more a { display: inline-block; min-height: 44px; padding: 10px 0; color: var(--stamp); }
 .from-video-hint { margin: 4px 0 0; font-size: 0.875rem; color: var(--ink-soft); }
+.paste-fallback { display: inline-block; min-height: 44px; margin: 2px 2px 0; padding: 10px 0; text-align: left; font-size: var(--step--1); font-weight: 600; color: var(--stamp-on-counter); text-decoration: underline; text-underline-offset: 3px; }
