@@ -57,16 +57,9 @@ export default async function WaitPage({ params, searchParams }: Props) {
           {r.reason === "unknown"
             ? <ProductLookup id={id} slug={s} />
             : (
-              // Fetching right now: say so and refresh. Otherwise nothing about when (the owner, 16 Nov: «we can't check
-              // today» reads as a failure); the welcome above says the history is being kept, the coupon does the rest.
-              live || manual ? (
-                <>
-                  <p className="untracked-status" role="status">{live ? t("fetchingNow") : t("manualChecking")}</p>
-                  <QueuedWatcher />
-                </>
-              ) : (
-                <p className="untracked-status" role="status">{t("addedNext")}</p>
-              )
+              // No status details (the owner, 2 Dec 2026: «product added», then the price step and the connect step).
+              // While the collector or a manual check is fetching it, the page still refreshes itself into the product page.
+              live || manual ? <QueuedWatcher /> : null
             )}
           <a className="kaspi-link" href={`/go/${id}`} target="_blank" rel="noopener">{t("openOnKaspi")}</a>
         </PrintIn>

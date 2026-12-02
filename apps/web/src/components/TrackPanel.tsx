@@ -165,7 +165,8 @@ export function TrackPanel({ productId, shortLink, current, initial, related, re
 
   const form = (
     <motion.form key="form" className="track-card" onSubmit={(e) => { e.preventDefault(); track({ price: Number(target.replace(/\D/g, "")) }, "custom"); }} noValidate {...swap}>
-      <h2>{t("title")}</h2>
+      {/* Step 1 of 2, then «Шаг 2 из 2: куда прислать уведомление?» (the owner, 2 Dec 2026). */}
+      <h2>{t("stepOne")}</h2>
       {current === null && <p className="note" style={{ margin: "0 0 12px" }}>{t("queuedFormNote")}</p>}
       {presets.length > 0 && (
         <>

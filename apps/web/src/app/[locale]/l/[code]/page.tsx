@@ -48,9 +48,7 @@ export default async function ShortLinkPage({ params }: Props) {
         <AddedToBaga />
         <p className="untracked-name">{row.path.startsWith("/shop/p/") ? t("variantLinkNote") : t("shortLinkNote")}</p>
         <hr className="rule" />
-        <p className="untracked-status" role="status">
-          {live ? t("fetchingNow") : manual ? t("manualChecking") : t("addedNext")}
-        </p>
+        {/* No status details (the owner, 2 Dec 2026): «product added», then the price step and the connect step. */}
         {(live || manual) && <QueuedWatcher />}
         <a className="kaspi-link" href={queuedLinkUrl(row.path)} target="_blank" rel="noopener noreferrer">{t("openOnKaspi")}</a>
       </PrintIn>
