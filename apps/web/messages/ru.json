@@ -745,6 +745,7 @@
     "valCaught": "Поймали снижение",
     "caughtStores": "+ ещё {n, plural, one {# раз} few {# раза} many {# раз} other {# раза}} нужная цена нашлась в других магазинах: на <b>{sum}</b> ниже Kaspi",
     "mln": "млн ₸",
+    "thousand": "тыс ₸",
     "rowCatalog": "Каталог",
     "rowCatalogValue": "{products, plural, one {# товар} few {# товара} many {# товаров} other {# товара}} · {alerts, plural, one {# уведомление} few {# уведомления} many {# уведомлений} other {# уведомления}}",
     "rowCompare": "Сравниваем",

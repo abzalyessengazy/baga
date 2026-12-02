@@ -15,10 +15,15 @@ import { CountUp } from "./Motion";
 const count = (n: number) => formatCount(n);
 /** Sulpak is listed only while we check it (paused after its 403/429, the owner, 20 Nov). */
 const sulpakOn = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Almaty" }).format(new Date()) >= SULPAK_PAUSED_UNTIL;
-/** «2,3 млн ₸» (one decimal, comma) with the unit set small so it fits its column; under a million the full sum. */
-const millions = (n: number, mln: string) => n >= 1_000_000
+/**
+ * «2,3 млн ₸» (one decimal, comma), «509 тыс ₸» / «509 мың ₸» from a thousand (the owner, 2 Dec 2026: «509 989» was too
+ * long), with the unit set small so it fits its column. Rounded down, so a tile never says more than was counted.
+ */
+const millions = (n: number, mln: string, thousand: string) => n >= 1_000_000
   ? <>{(Math.floor(n / 100_000) / 10).toFixed(1).replace(".", ",").replace(",0", "")}<small className="mk-unit"> {mln}</small></>
-  : <>{formatCount(n)}<small className="mk-unit"> ₸</small></>;
+  : n >= 1_000
+    ? <>{formatCount(Math.floor(n / 1_000))}<small className="mk-unit"> {thousand}</small></>
+    : <>{formatCount(n)}<small className="mk-unit"> ₸</small></>;
 // Printer feed: the paper advances in small steps, like a thermal printer.
 const printerEase = (t: number) => Math.round(t * 28) / 28;
 
@@ -64,9 +69,9 @@ export function MarketReceipt() {
                 <dl className="mk-stats">
                   <div><dt><StatIcon name="people" />{t("valPeople")}</dt><dd><CountUp value={m!.people} format={count} duration={1.2} /></dd></div>
                   <div><dt><StatIcon name="eye" />{t("valWatched")}</dt><dd><CountUp value={m!.watched?.products ?? 0} format={count} duration={1.2} /></dd></div>
-                  <div><dt><StatIcon name="down" />{t("valWant")}</dt><dd>{millions(m!.watched?.want ?? 0, t("mln"))}</dd></div>
+                  <div><dt><StatIcon name="down" />{t("valWant")}</dt><dd>{millions(m!.watched?.want ?? 0, t("mln"), t("thousand"))}</dd></div>
                   {/* What alerts already caught (the owner, 20 Nov): drops to people's own price, never shrinks when a tracking ends. */}
-                  <div><dt><StatIcon name="check" />{t("valCaught")}</dt><dd className="is-caught">{millions(m!.caught?.amount ?? 0, t("mln"))}</dd></div>
+                  <div><dt><StatIcon name="check" />{t("valCaught")}</dt><dd className="is-caught">{millions(m!.caught?.amount ?? 0, t("mln"), t("thousand"))}</dd></div>
                 </dl>
                 {/* «Ваша цена есть на Halyk Market / Technodom / Sulpak» told so far (the owner, 2 Dec 2026; docs/STATS.md), shown from the first one. */}
                 {(m!.storeCaught?.count ?? 0) > 0 && (
