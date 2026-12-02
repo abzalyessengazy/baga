@@ -5,7 +5,7 @@
  * target alerts to Telegram right after each check, queued emails at the end. Started by .github/workflows/collect.yml at 03:50 UTC; waits for 04:01.
  */
 import { createKaspiClient, buildSnapshot, KaspiHttpError, KaspiParseError, KaspiRequestRefused, canonicalProductUrl, parseKaspiUrl, queuedLinkUrl, variantLinkCode } from "@baga/kaspi";
-import { queuedManualChecks, finishManualCheck, nextManualRetry, retryManualCheck, MANUAL_CHECKS, cityChecksDue, saveCityPrice } from "@baga/db";
+import { queuedManualChecks, finishManualCheck, nextManualRetry, retryManualCheck, manualPausedUntil, MANUAL_CHECKS, cityChecksDue, saveCityPrice } from "@baga/db";
 import { createMarketParser, snapshotOf, MarketParserError } from "./marketparser";
 import { refreshPages, checkedSince } from "./siteRefresh";
 import { renderStoreTargetTelegram, renderStoreTargetEmail, renderStoreTargetPush, type StoreTargetMessage } from "./storeTarget";
@@ -26,11 +26,16 @@ import { renderPushAlert, sendPush } from "./push";
 
 const sql = postgres(env.databaseUrl(), { max: 2, ...connectionOptions(env.databaseUrl()) });
 /**
- * `--manual` (DECISIONS.md 2026-11-09, 2026-11-17; CLAUDE.md rule 6): the products visitors asked for outside the
- * window (manual_checks, at most 40 a day), started by .github/workflows/manual.yml when a visitor asks. Since
- * 17 Nov 2026 MarketParser checks them (runManual); this process sends no Kaspi request in manual mode.
+ * `--manual` (DECISIONS.md 2026-11-09, 2026-11-17, 2026-12-02; CLAUDE.md rule 6): the products visitors asked for
+ * outside the window (manual_checks, at most 40 a day), started by .github/workflows/manual.yml when a visitor asks.
+ * Since 2 Dec 2026 our own single request again (runManualKaspi; the owner: MarketParser's trial is used up and its
+ * plans cost too much for a few checks a day): the same client, pacing and User-Agent with "; user-requested check".
+ * The first 403/429 pauses manual checks until 14:00 Almaty the next day (MANUAL_CHECKS.resumeAtAlmaty); the visitor
+ * then sees «Товар добавлен в BAĞA», sets a price and gets the first one from the collector. MANUAL_SOURCE=marketparser
+ * switches back to MarketParser (runManual's second half).
  */
 const MANUAL = process.argv.includes("--manual");
+const MANUAL_VIA_MP = MANUAL && process.env.MANUAL_SOURCE?.trim() === "marketparser";
 // Every request this run makes (page, offers, re-checks, alert confirmations) goes through this gate.
 // The last word before each request, after its pacing wait: nothing is sent once the breaker is open or the window
 // (04:01–08:42 UTC) has closed, whatever the caller planned.
@@ -39,14 +44,16 @@ const cityBreaker = new CityBreaker();
 // Every request that passes the guard is sent: counted for collection_runs.requests (migration 0017).
 let requests = 0;
 const kaspi = createKaspiClient({
+  ...(MANUAL ? { userAgent: `${process.env.KASPI_USER_AGENT ?? "BAGA price history bot (+contact: hello@bagaapp.com)"}; user-requested check` } : {}),
   // The pacing (robots.txt's 10 s; the 5 s test of 14–15 Nov ended on a 403/429) plus 0.2 s, no random extra (DECISIONS.md 2026-11-10 "More checks from the same rules":
   // the 0-2 s jitter cost ~8% of the day's requests and protected nothing). Gaps are measured start to start.
   minIntervalMs: KASPI_CRAWL_DELAY_MS + 200, jitterMs: 0,
   beforeRequest: () => {
     if (breaker.openReason) throw new KaspiRequestRefused(breaker.openReason);
-    // Manual mode never asks Kaspi itself (MarketParser does, DECISIONS.md 2026-11-17).
-    if (MANUAL) throw new KaspiRequestRefused("manual checks go through MarketParser");
-    if (!isInVisitWindow(new Date(), 0)) throw new KaspiRequestRefused("outside the visit window");
+    // Manual mode through MarketParser never asks Kaspi itself (DECISIONS.md 2026-11-17).
+    if (MANUAL_VIA_MP) throw new KaspiRequestRefused("manual checks go through MarketParser");
+    if (MANUAL ? !isManualCheckTime(new Date()) : !isInVisitWindow(new Date(), 0))
+      throw new KaspiRequestRefused(MANUAL ? "inside the collector's minutes" : "outside the visit window");
     requests++;
   },
 });
@@ -109,6 +116,7 @@ async function runManual() {
     console.log(JSON.stringify({ manual: "nothing queued" }));
     return;
   }
+  if (!MANUAL_VIA_MP) return runManualKaspi();
   const mpKey = process.env.MARKETPARSER_API_KEY?.trim();
   const mpCampaign = process.env.MARKETPARSER_CAMPAIGN_ID?.trim();
   if (!mpKey || !mpCampaign) {
@@ -219,6 +227,82 @@ async function runManual() {
   const left = await mp.remainingUnits().catch(() => null);
   console.log(JSON.stringify({ manual: true, source: "marketparser", runId, done, waiting, failed, retried, aborted, marketParserChecksLeft: left }));
   if (aborted) { console.log(`::error::manual checks via MarketParser stopped: ${aborted}`); process.exitCode = 1; }
+}
+
+/**
+ * Manual checks with our own request (DECISIONS.md 2026-11-09, restored 2 Dec 2026): one product a visitor asked for,
+ * at robots.txt's pace, outside the collector's minutes, within the 40-a-day and 3-per-visitor caps. The first
+ * 403/429 stops the run and pauses manual checks until 14:00 Almaty the next day; no proxy, no other network.
+ */
+async function runManualKaspi() {
+  const paused = await manualPausedUntil(sql);
+  if (paused) {
+    for (const r of await queuedManualChecks(sql, 100)) await finishManualCheck(sql, r.id, "collector", "manual checks paused after a 403/429");
+    await sendQueued();
+    console.log(JSON.stringify({ manual: `paused until ${paused.toISOString()} after a 403/429: the collector checks them in its window` }));
+    return;
+  }
+  const [run] = await sql<{ id: number }[]>`insert into collection_runs (runner) values ('manual') returning id`;
+  const runId = run!.id;
+  // Store runs pause while a manual run is open (CLAUDE.md rule 6a: never in parallel with a Kaspi request); give a
+  // store request already under way time to finish.
+  await sleep(12_000);
+  let done = 0, failed = 0;
+  let idleSince = Date.now();
+  const deadline = Date.now() + 20 * 60_000;
+  while (!breaker.openReason && Date.now() < deadline && isManualCheckTime(new Date(), WINDOW_MARGIN_MS)) {
+    const rows = await queuedManualChecks(sql);
+    if (!rows.length) {
+      if (Date.now() - idleSince > 90_000) break; // stay a little for requests made while this run started
+      await sleep(15_000);
+      continue;
+    }
+    for (const r of rows) {
+      if (breaker.openReason || !isManualCheckTime(new Date(), WINDOW_MARGIN_MS)) break;
+      // A queued link (phone links to clothes and shoes, or a short link Kaspi did not answer from the website):
+      // find its product number first, 1-2 requests (migration 0022).
+      let externalId = r.externalId;
+      if (r.linkCode) {
+        const [link] = await sql<{ code: string; path: string; status: string; external_id: string | null }[]>`
+          select code, path, status, external_id from short_link_queue where code = ${r.linkCode}`;
+        if (!link || link.status === "failed") { await finishManualCheck(sql, r.id, "failed", "link failed"); failed++; continue; }
+        const found = link.status === "resolved" ? link.external_id : await resolveLink(link);
+        if (found === "refused") break;
+        if (!found) {
+          await finishManualCheck(sql, r.id, breaker.blocked > 0 ? "blocked" : "failed", breaker.openReason ?? "link did not resolve");
+          failed++; continue;
+        }
+        externalId = found;
+      }
+      if (!externalId) { await finishManualCheck(sql, r.id, "failed", "no product number"); failed++; continue; }
+      const [have] = await sql`select 1 from products where external_id = ${externalId}`;
+      if (have) { await finishManualCheck(sql, r.id, "done", "already collected"); continue; }
+      const [q] = await sql<Queued[]>`select external_id, slug, source, min_price from seed_queue
+        where external_id = ${externalId} and status = 'pending'`;
+      if (!q) { await finishManualCheck(sql, r.id, "failed", "not in the queue"); failed++; continue; }
+      if (await addQueued(q, runId)) {
+        // Pharmacy and baby care: the other cities' sellers too, so a visitor outside Almaty sees their city today.
+        const [p] = await sql<{ id: number; category_path: string[] }[]>`select id, category_path from products where external_id = ${externalId}`;
+        if (p && isCityDependent(p.category_path)) await checkCities(runId, 3, p.id);
+        await finishManualCheck(sql, r.id, "done"); done++;
+      }
+      else if (breaker.blocked > 0) { await finishManualCheck(sql, r.id, "blocked", breaker.openReason); failed++; }
+      else { await finishManualCheck(sql, r.id, "collector", "fetch failed; the collector tries again in its window"); failed++; }
+    }
+    idleSince = Date.now();
+  }
+  // Blocked: what is still queued waits for the collector's window, and the pause stops new requests until 14:00
+  // Almaty tomorrow (the website then shows «Товар добавлен в BAĞA» and similar products, no check under way).
+  if (breaker.blocked > 0) for (const r of await queuedManualChecks(sql, 100)) await finishManualCheck(sql, r.id, "collector", "manual checks paused after a 403/429");
+  const aborted = breaker.openReason;
+  await sql`update collection_runs set finished_at = now(), checked = ${breaker.checked}, changed = 0,
+    failed = ${breaker.failed}, aborted_reason = ${aborted}, requests = ${requests} where id = ${runId}`;
+  await sendQueued();
+  await refreshSite(true);
+  console.log(JSON.stringify({ manual: true, source: "kaspi", runId, requests, done, failed, aborted }));
+  // A block on a manual check is not a failed job (the owner, 15 Nov: no GitHub failure emails for it): the run did
+  // what rule 6 says, and the owner report lists it under «Needs you».
+  if (aborted) console.log(`::warning::manual checks stopped: ${aborted}`);
 }
 
 async function main() {
