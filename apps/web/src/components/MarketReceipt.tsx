@@ -72,31 +72,43 @@ export function MarketReceipt() {
                 {(m!.storeCaught?.count ?? 0) > 0 && (
                   <p className="mk-caught-stores">{t.rich("caughtStores", { n: m!.storeCaught!.count, sum: `${count(m!.storeCaught!.amount)} ₸`, b: (c) => <b>{c}</b> })}</p>
                 )}
-                <p className="mk-catalog">{t("catalogLine", { products: m!.catalog.products, sellers: m!.catalog.sellers, alerts: m!.catalog.alertsSent ?? 0 })}</p>
-                {/* The other stores we compare with (the owner, 15 Nov): their name chips, never their logos (CLAUDE.md design). */}
-                <p className="mk-stores">{t("compareWith")} <span className="store-chip is-halyk">Halyk Market</span> <span className="store-chip is-technodom">Technodom</span>{sulpakOn() && <> <span className="store-chip is-sulpak">Sulpak</span></>}</p>
-                {/* Every product's latest check against the one before it (Rule L, docs/STATS.md; the owner, 15 Nov): not
-                    one day's checks, so the arrows do not shrink on a day the collector checks fewer products. */}
-                {m!.latest?.compared ? (
-                  <p className="mk-line">
-                    <span className="mk-when">{t("latestWhen")}</span>
-                    <span className="mk-pair"><span className="mk-n is-down">↓ {count(m!.latest.down)}</span> {t("dayDown")}</span>
-                    <span className="mk-pair"><span className="mk-n is-up">↑ {count(m!.latest.up)}</span> {t("dayUp")}</span>
-                  </p>
-                ) : null}
-                {/* Shops by Kaspi's rating, the seller table's chips and labels (packages/core/src/sellers.ts). */}
-                {m!.shops && m!.catalog.sellers > 0 && (
-                  <Link href="/shops" className="mk-line mk-shops" aria-label={t("shopsAll")}>
-                    <span className="mk-when">{t("shopsTitle")}</span>
-                    {/* One row of chips, each with its words under it (the owner, 15 Nov: «fit in 1 line»). */}
-                    <span className="mk-shop-row">
-                      <span className="mk-shop"><CountChip kind="high" n={m!.shops.high} label={t("shopsHigh")} /><small>{t("shopsHigh")}</small></span>
-                      <span className="mk-shop"><CountChip kind="mixed" n={m!.shops.mixed + m!.shops.low} label={t("shopsMixed")} /><small>{t("shopsMixed")}</small></span>
-                      <span className="mk-shop"><CountChip kind="few" n={m!.shops.few + m!.shops.none} label={t("shopsUnknown")} /><small>{t("shopsUnknown")}</small></span>
-                    </span>
-                    <span className="mk-go" aria-hidden>→</span>
-                  </Link>
-                )}
+                {/* Everything else as short receipt rows, a word on the left, the numbers on the right (the owner, 2 Dec
+                    2026: «use short words, use the space efficiently»). Rules: docs/STATS.md. */}
+                <dl className="mk-rows">
+                  <div>
+                    <dt>{t("rowCatalog")}</dt>
+                    <dd>{t("rowCatalogValue", { products: m!.catalog.products, alerts: m!.catalog.alertsSent ?? 0, productsText: count(m!.catalog.products), alertsText: count(m!.catalog.alertsSent ?? 0) })}</dd>
+                  </div>
+                  {/* The other stores (the owner, 15 Nov): their name chips, never their logos (CLAUDE.md design). */}
+                  <div>
+                    <dt>{t("rowCompare")}</dt>
+                    <dd className="mk-chips"><span className="store-chip is-halyk">Halyk Market</span><span className="store-chip is-technodom">Technodom</span>{sulpakOn() && <span className="store-chip is-sulpak">Sulpak</span>}</dd>
+                  </div>
+                  {/* Every product's latest check against the one before it (Rule L). */}
+                  {m!.latest?.compared ? (
+                    <div>
+                      <dt>{t("rowPrices")}</dt>
+                      <dd>
+                        <span className="mk-pair"><b className="is-down">↓ {count(m!.latest.down)}</b> {t("dayDown")}</span>
+                        <span className="mk-pair"><b className="is-up">↑ {count(m!.latest.up)}</b> {t("dayUp")}</span>
+                      </dd>
+                    </div>
+                  ) : null}
+                  {/* Shops by Kaspi's rating, the seller table's chips (packages/core/src/sellers.ts); the words are on /shops. */}
+                  {m!.shops && m!.catalog.sellers > 0 && (
+                    <div>
+                      <dt>{t("shopsTitle")}</dt>
+                      <dd>
+                        <Link href="/shops" className="mk-shops" aria-label={t("shopsAll")}>
+                          <CountChip kind="high" n={m!.shops.high} label={t("shopsHigh")} />
+                          <CountChip kind="mixed" n={m!.shops.mixed + m!.shops.low} label={t("shopsMixed")} />
+                          <CountChip kind="few" n={m!.shops.few + m!.shops.none} label={t("shopsUnknown")} />
+                          <span className="mk-go" aria-hidden>→</span>
+                        </Link>
+                      </dd>
+                    </div>
+                  )}
+                </dl>
               </>
             )}
             {has && <PickSlider picks={m!.picks ?? (m!.pick ? [m!.pick] : [])} />}

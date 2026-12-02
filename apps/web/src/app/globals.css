@@ -427,25 +427,24 @@ a { color: inherit; }
 .mk-stats dd.is-caught { color: var(--drop); }
 .mk-caught-stores { margin: 10px 0 0; font-family: var(--font-ui); font-size: 0.875rem; line-height: 1.35; color: var(--ink-soft); }
 .mk-caught-stores b { color: var(--drop); font-weight: 800; white-space: nowrap; }
-.mk-stores { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 12px 0 0; font-family: var(--font-receipt); font-size: 0.75rem; letter-spacing: 0.02em; color: var(--ink-soft); }
-.mk-stores .store-chip[class] { font-size: 0.75rem; padding: 2px 8px; }
-.mk-unit { font-size: 0.45em; font-weight: 700; letter-spacing: 0; }
-.mk-catalog { margin: 12px 0 0; font-family: var(--font-receipt); font-size: 0.75rem; letter-spacing: 0.02em; color: var(--ink-soft); }
-.mk-stats .is-up dd { color: var(--stamp-red); }
-/* One-line rows under the totals: a small mono label, then number + word pairs that wrap whole. */
-.mk-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin: 14px 0 0; padding-top: 12px;
-  border-top: 1px dashed color-mix(in srgb, var(--ink) 22%, transparent); font-family: var(--font-ui); font-size: 0.875rem; color: var(--ink-soft); }
-.mk-when { flex-basis: 100%; font-family: var(--font-receipt); font-size: 0.75rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
-.mk-pair { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
-.mk-n { font-weight: 800; font-size: 1rem; color: var(--ink); font-variant-numeric: tabular-nums; }
-.mk-n.is-down { color: var(--stamp); }
-.mk-n.is-up { color: var(--stamp-red); }
-.mk-shops { color: var(--ink-soft); text-decoration: none; }
+/* Receipt rows under the totals (2 Dec 2026): a short word on the left, the numbers on the right, dashed rules between. */
+.mk-rows { margin: 14px 0 0; border-top: 1px dashed color-mix(in srgb, var(--ink) 22%, transparent); }
+.mk-rows > div { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 12px; padding: 9px 0;
+  border-bottom: 1px dashed color-mix(in srgb, var(--ink) 22%, transparent); }
+.mk-rows dt { font-family: var(--font-receipt); font-size: 0.75rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-soft); }
+.mk-rows dd { margin: 0; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px 12px; text-align: right;
+  font-family: var(--font-ui); font-size: 0.875rem; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.mk-rows .mk-chips { gap: 5px; }
+.mk-rows .store-chip[class] { font-size: 0.625rem; padding: 2px 6px; letter-spacing: 0; }
+.mk-pair { white-space: nowrap; }
+.mk-pair b { font-weight: 800; font-size: 1rem; color: var(--ink); }
+.mk-pair b.is-down { color: var(--stamp); }
+.mk-pair b.is-up { color: var(--stamp-red); }
+.mk-shops { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px; min-height: 44px; color: inherit; text-decoration: none; }
+.mk-go { color: var(--stamp); font-weight: 700; transition: transform 0.15s; }
 @media (hover: hover) and (pointer: fine) { .mk-shops:hover .mk-go { transform: translateX(3px); } }
-.mk-go { margin-left: auto; color: var(--stamp); font-weight: 700; transition: transform 0.15s; }
-.mk-shop-row { flex: 1 1 0; min-width: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-.mk-shop { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; min-width: 0; }
-.mk-shop small { font-size: 0.75rem; line-height: 1.25; color: var(--ink-soft); }
+.mk-unit { font-size: 0.45em; font-weight: 700; letter-spacing: 0; }
+.mk-stats .is-up dd { color: var(--stamp-red); }
 .mk-label { margin: 0 0 10px; font-size: 0.6875rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: var(--stamp); }
 .mk-pick { position: relative; display: block; margin: 16px -10px 4px; padding: 16px; border-radius: 10px; border: 1.5px solid var(--stamp); color: inherit; text-decoration: none; font-family: var(--font-ui); }
 @media (hover: hover) and (pointer: fine) { .mk-pick:hover .mk-pick-title { text-decoration: underline; } }
