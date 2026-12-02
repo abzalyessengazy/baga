@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import { DELIVERY } from "@baga/core";
 import { claimNotifications, markFailed, markSent, startSend, tidyDeliveries } from "./delivery";
 import { requestWatcherEmail, EMAIL_REQUEST_LIMITS, deleteWatcherTracking, listWatched, getWatcherBySecret, accessCodeFor, watcherIdByAccessCode, addWatcherKey, signOutElsewhere, dropUnusedKeys } from "./watchers";
-import { saveSnapshot, queueShortLink } from "./queries";
+import { saveSnapshot, queueShortLink, relatedProducts } from "./queries";
 import { dayMoves } from "./movers";
 import { requestManualCheck, finishManualCheck, queuedManualChecks, nextManualRetry, retryManualCheck, MANUAL_CHECKS } from "./manual";
 import { cityChecksDue, saveCityPrice, latestCityPrice, noteCityView, cityDailyLows } from "./cities";
@@ -58,7 +58,7 @@ describe.skipIf(!url)("database (disposable Postgres)", () => {
   afterAll(async () => { await sql?.end(); });
 
   beforeEach(async () => {
-    await sql`truncate short_link_queue, manual_checks, city_prices, store_items, store_categories, store_prices, store_matches, store_runs, store_caught, notifications, trackings, email_requests, watchers, seller_feedback, seller_daily, offers_current,
+    await sql`truncate short_link_queue, seed_queue, manual_checks, city_prices, store_items, store_categories, store_prices, store_matches, store_runs, store_caught, notifications, trackings, email_requests, watchers, seller_feedback, seller_daily, offers_current,
       sellers, price_observations, product_state, collection_schedule, products restart identity cascade`;
   });
 
@@ -619,6 +619,28 @@ describe.skipIf(!url)("database (disposable Postgres)", () => {
       expect(s.tenge).toEqual({ drops: [], rises: [] });
     });
   });
+  describe("«похожие товары» (2 Dec 2026)", () => {
+    const save = (externalId: string, slug: string, categoryPath: string[], price: number) => saveSnapshot(sql, { marketplace: "kaspi", externalId,
+      title: slug, imageUrl: null, categoryPath, reviews: null, rating: null,
+      offers: [{ sellerId: "m1", sellerName: "Shop", sellerRating: 4.9, sellerReviews: 100, price, deliveryDuration: null, preorderDays: 0 }],
+      minPrice: price, offerCount: 1, inStock: true, fetchedAt: new Date().toISOString() }, slug, null);
+    it("shows only the same category, or the same kind of item near its price, never other things", async () => {
+      const ssd = ["Компьютеры", "Комплектующие", "SSD"], fridge = ["Бытовая техника", "Крупная", "Холодильники"];
+      await save("400000001", "ssd-kingston-nv3-1tb", ssd, 30_000);
+      await save("400000002", "ssd-samsung-990-pro-1tb", ssd, 60_000);
+      await save("400000003", "holodilnik-beko-b1rcnk272g-seryi", fridge, 200_000);
+      await save("400000004", "holodilnik-lg-ga-b509", fridge, 300_000);
+      // A known product: its own category only.
+      expect((await relatedProducts(sql, "400000003", null)).similar.map((i) => i.externalId)).toEqual(["400000004"]);
+      // A queued product: the category from its link's first word.
+      await sql`insert into seed_queue (external_id, slug, source, min_price) values ('400000009', 'holodilnik-haier-c2f', 'visitor', 250000)`;
+      expect((await relatedProducts(sql, "400000009", "holodilnik-haier-c2f")).similar.map((i) => i.externalId).sort()).toEqual(["400000003", "400000004"]);
+      // A kind we do not have: nothing, rather than an SSD next to a jacket.
+      await sql`insert into seed_queue (external_id, slug, source, min_price) values ('400000010', 'kurtka-finntrail-greenwood', 'visitor', 50000)`;
+      expect(await relatedProducts(sql, "400000010", "kurtka-finntrail-greenwood")).toEqual({ similar: [], priceRange: [] });
+    });
+  });
+
   describe("the website's role (migrations 0033, 0034)", () => {
     it("baga_web reads and writes rows but cannot change the schema; anon has no rights", async () => {
       const id = await sql.begin(async (tx) => {

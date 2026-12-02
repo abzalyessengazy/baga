@@ -66,7 +66,7 @@ export default async function WaitPage({ params, searchParams }: Props) {
         {/* Queued: the visitor can set a price now; the first price goes to Telegram when the collector gets it. */}
         {r.reason === "queued" && <TrackPanel productId={id} current={null} initial={await trackInitial(id)} />}
         {/* In the meantime: similar products that already have a history (shown at once, not only after a price is set). */}
-        {r.reason === "queued" && (tracked.similar.length > 0 || tracked.popular.length > 0) && (
+        {r.reason === "queued" && (tracked.similar.length > 0 || tracked.priceRange.length > 0) && (
           <section className="meanwhile">
             <p className="meanwhile-lead">{t("meanwhile")}</p>
             <Related lists={tracked} locale={locale as "ru" | "kk"} />

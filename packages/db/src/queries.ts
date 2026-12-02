@@ -1,6 +1,6 @@
 import type postgres from "postgres";
 import type { ProductSnapshot } from "@baga/kaspi";
-import { CALM, PARKED_MINUTES } from "@baga/core";
+import { CALM, PARKED_MINUTES, slugWords } from "@baga/core";
 import { likePattern } from "./like";
 
 export interface ProductRow {
@@ -276,4 +276,72 @@ export async function similarProducts(sql: postgres.Sql, words: string[], exclud
 export async function popularProducts(sql: postgres.Sql, excludeExternalId: string, limit = 6): Promise<CatalogItem[]> {
   return sql<CatalogItem[]>`${catalogSelect(sql)} and p.external_id <> ${excludeExternalId} and s.in_stock
     order by ${watched(sql)} desc, p.is_seed desc, p.last_viewed_at desc nulls last, s.last_checked_at desc nulls last limit ${limit}`;
+}
+
+/**
+ * «Похожие товары» on the product and waiting pages (the owner, 2 Dec 2026: a Finntrail jacket was shown an SSD, an
+ * iPad and an iPhone). Same Kaspi leaf category only, then its parent category, ranked by shared link words and then
+ * by how close the price is; with no category to go by, products within ±RELATED.priceBand of the reference price.
+ * Never random. The category is the product's own when we have it; for a product still waiting, the leaf where most
+ * of our products share its link's words, the first one (Kaspi's product type: «kurtka-», «naushniki-») weighing most.
+ */
+export const RELATED = { priceBand: 0.25, kindBand: 0.5, minLeafShare: 0.5, minFromLeaf: 3 } as const;
+export interface RelatedLists { similar: CatalogItem[]; priceRange: CatalogItem[] }
+export async function relatedProducts(sql: postgres.Sql, externalId: string, linkSlug: string | null, limit = 8): Promise<RelatedLists> {
+  const [own] = externalId ? await sql<{ slug: string | null; category_path: string[] | null; price: number | null }[]>`
+    select p.slug, p.category_path, s.current_min_price as price from products p left join product_state s on s.product_id = p.id
+    where p.external_id = ${externalId}` : [];
+  const [queued] = externalId && !own ? await sql<{ min_price: number | null }[]>`
+    select min_price from seed_queue where external_id = ${externalId}` : [];
+  const slug = own?.slug ?? linkSlug;
+  const ref = own?.price ?? queued?.min_price ?? null;
+  // Words that name the product: letters, 3+ characters (sizes and memory numbers say little about the category).
+  const words = (slug ? slugWords(slug) : []).filter((w, i, a) => w.length >= 3 && !/\d/.test(w) && a.indexOf(w) === i).slice(0, 8);
+  const wordScore = words.length
+    ? words.map((w, i) => sql`(('-' || p.slug || '-') like ${`%-${w}-%`})::int * ${i === 0 ? 3 : 1}`).reduce((a, b) => sql`${a} + ${b}`)
+    : sql`0`;
+  let path = own?.category_path?.length ? own.category_path : null;
+  if (!path && words.length) {
+    const leaves = await sql<{ path: string[]; w: number }[]>`
+      select category_path as path, sum(sc)::int as w from (
+        select p.category_path, (${wordScore}) as sc from products p
+        where p.status = 'active' and p.slug is not null and array_length(p.category_path, 1) > 0) x
+      where sc >= 3 group by category_path order by 2 desc limit 5`;
+    const total = leaves.reduce((n, l) => n + l.w, 0);
+    if (leaves[0] && leaves[0].w >= total * RELATED.minLeafShare) path = leaves[0].path;
+  }
+  const near = ref ? sql`abs(s.current_min_price - ${ref})` : sql`0`;
+  const seen = new Set<string>([externalId]);
+  const take = (rows: CatalogItem[]) => rows.filter((r) => !seen.has(r.externalId) && seen.add(r.externalId));
+  const similar: CatalogItem[] = [];
+  if (path) {
+    similar.push(...take(await sql<CatalogItem[]>`${catalogSelect(sql)} and p.external_id <> ${externalId}
+      and p.category_path = ${path} and s.current_min_price is not null
+      order by (${wordScore}) desc, s.in_stock desc, ${near} asc, ${watched(sql)} desc limit ${limit}`));
+    if (similar.length < RELATED.minFromLeaf && path.length > 1) {
+      const parent = path.slice(0, -1);
+      similar.push(...take(await sql<CatalogItem[]>`${catalogSelect(sql)} and p.external_id <> ${externalId}
+        and p.category_path[1:${parent.length}] = ${parent} and s.current_min_price is not null and s.in_stock
+        order by (${wordScore}) desc, ${near} asc, ${watched(sql)} desc limit ${limit - similar.length}`));
+    }
+    if (similar.length) return { similar: similar.slice(0, limit), priceRange: [] };
+  }
+  // No single category: the same kind of item by the link's first word (Kaspi's product type, «kurtka»), in a price
+  // range near it, so a 50 000 ₸ jacket is not offered a dog's coat (2 Dec 2026: «kurtka» spans hunting, men's and pets').
+  const type = words[0];
+  if (!path && type && ref) {
+    const kind = take(await sql<CatalogItem[]>`${catalogSelect(sql)} and p.external_id <> ${externalId} and s.in_stock
+      and ('-' || p.slug || '-') like ${`%-${type}-%`}
+      and s.current_min_price between ${Math.round(ref * (1 - RELATED.kindBand))} and ${Math.round(ref * (1 + RELATED.kindBand))}
+      order by (${wordScore}) desc, ${near} asc, ${watched(sql)} desc limit ${limit}`);
+    if (kind.length) return { similar: kind, priceRange: [] };
+  }
+  // Last resort, only inside the product's top category: the same price range. Without any category, nothing
+  // (2 Dec 2026: a sofa and a kettle next to a jacket help nobody).
+  if (!ref || !path) return { similar: [], priceRange: [] };
+  const priceRange = take(await sql<CatalogItem[]>`${catalogSelect(sql)} and p.external_id <> ${externalId} and s.in_stock
+    and s.current_min_price between ${Math.round(ref * (1 - RELATED.priceBand))} and ${Math.round(ref * (1 + RELATED.priceBand))}
+    and p.category_path[1] = ${path[0]!}
+    order by ${near} asc, ${watched(sql)} desc limit ${limit}`);
+  return { similar: [], priceRange };
 }

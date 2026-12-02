@@ -9,8 +9,6 @@ import { manualRunning } from "@/lib/manual";
 import { QueuedWatcher } from "@/components/QueuedWatcher";
 import { TrackPanel } from "@/components/TrackPanel";
 import { trackInitial } from "@/lib/watcher";
-import { alreadyTracked } from "@/lib/catalog";
-import { Related } from "@/components/Related";
 import { PrintIn } from "@/components/PrintIn";
 import { AddedToBaga } from "@/components/AddedToBaga";
 
@@ -54,10 +52,7 @@ export default async function ShortLinkPage({ params }: Props) {
       </PrintIn>
       {/* The visitor can set a price now; it moves onto the product when the collector resolves the link. */}
       <TrackPanel productId={code} shortLink={code} current={null} initial={await trackInitial({ shortLink: code })} />
-      <section className="meanwhile">
-        <p className="meanwhile-lead">{t("meanwhile")}</p>
-        <Related lists={await alreadyTracked("", null)} locale={locale as "ru" | "kk"} />
-      </section>
+      {/* A short link says nothing about the product until it resolves: no «похожие» rather than random ones (2 Dec 2026). */}
     </main>
   );
 }
