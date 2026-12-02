@@ -429,13 +429,13 @@ a { color: inherit; }
 .mk-caught-stores b { color: var(--drop); font-weight: 800; white-space: nowrap; }
 /* Receipt rows under the totals (2 Dec 2026): a short word on the left, the numbers on the right, dashed rules between. */
 .mk-rows { margin: 14px 0 0; border-top: 1px dashed color-mix(in srgb, var(--ink) 22%, transparent); }
-.mk-rows > div { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 12px; padding: 9px 0;
+.mk-rows > div { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 8px; padding: 9px 0;
   border-bottom: 1px dashed color-mix(in srgb, var(--ink) 22%, transparent); }
-.mk-rows dt { font-family: var(--font-receipt); font-size: 0.75rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-soft); }
+.mk-rows dt { font-family: var(--font-receipt); font-size: 0.75rem; font-weight: 600; letter-spacing: 0.03em; text-transform: uppercase; color: var(--ink-soft); }
 .mk-rows dd { margin: 0; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px 12px; text-align: right;
   font-family: var(--font-ui); font-size: 0.875rem; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
-.mk-rows .mk-chips { gap: 5px; }
-.mk-rows .store-chip[class] { font-size: 0.625rem; padding: 2px 6px; letter-spacing: 0; }
+.mk-rows .mk-chips { gap: 4px; }
+.mk-rows .store-chip[class] { font-size: 0.625rem; padding: 2px 5px; letter-spacing: 0; white-space: nowrap; }
 .mk-pair { white-space: nowrap; }
 .mk-pair b { font-weight: 800; font-size: 1rem; color: var(--ink); }
 .mk-pair b.is-down { color: var(--stamp); }
