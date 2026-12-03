@@ -1,8 +1,9 @@
 import type postgres from "postgres";
-import { personReliable } from "@baga/core";
+import { personReliable, WAITING } from "@baga/core";
 import { alertStats, type AlertStats } from "./alertStats";
 import { SIMILAR_REASONS } from "./stores";
 import { caughtSavings, storeCaught } from "./savings";
+import { quietTrackingsReady } from "./waiting";
 
 /**
  * The daily owner report (DECISIONS.md, 2026-11-11 "Daily owner report"): numbers read from the database only,
@@ -59,6 +60,10 @@ export interface OwnerReport {
   savings: { confirmed: number; confirmedCount: number; dropsCaught: number; dropsCaughtCount: number };
   /** «Ваша цена есть на …» told (migration 0048): how many, and how far below Kaspi, summed. */
   storeCaught?: { count: number; amount: number };
+  /** «Вы купили?» over all time, people only: trackings asked, each answer, and removals as «купил в другом месте». */
+  boughtPath?: { asked: number; yes: number; later: number; no: number; elsewhere: number };
+  /** «Всё ещё ждёте?» (migration 0049; null before it): asked, each answer, and trackings dormant now. */
+  waiting?: { asked: number; keep: number; low: number; stop: number; dormant: number } | null;
 }
 
 /** Kazakhstan is one zone, UTC+5, since March 2024: Almaty and Atyrau days are the same. */
@@ -196,6 +201,26 @@ export async function ownerReport(sql: postgres.Sql): Promise<OwnerReport> {
       (select count(*) from trackings where bought is not null and not exists (select 1 from watchers tw where tw.id = trackings.watcher_id and tw.internal))::int as "boughtAnswered"
     from notifications`;
 
+  const people_ = sql`not exists (select 1 from watchers tw where tw.id = t.watcher_id and tw.internal) and t.watcher_id is not null`;
+  const [boughtPath] = await sql<NonNullable<OwnerReport["boughtPath"]>[]>`
+    select count(*) filter (where t.bought_asked_at is not null)::int as asked,
+      count(*) filter (where t.bought = 'yes')::int as yes, count(*) filter (where t.bought = 'later')::int as later,
+      count(*) filter (where t.bought = 'no')::int as no, count(*) filter (where t.removed_reason = 'bought_elsewhere')::int as elsewhere
+    from trackings t where ${people_}`;
+  // Dormant: the collector's notDormant rule (apps/worker/src/collect.ts; packages/core/src/waiting.ts).
+  // Checked first: the report runs in one read-only transaction, where a failed query cannot be caught.
+  const quietReady = await quietTrackingsReady(sql);
+  let waiting: OwnerReport["waiting"] = null;
+  if (quietReady) [waiting = null] = await sql<NonNullable<OwnerReport["waiting"]>[]>`
+    select count(*) filter (where t.waiting_asked_at is not null)::int as asked,
+      count(*) filter (where t.waiting_answer = 'keep')::int as keep, count(*) filter (where t.waiting_answer = 'low')::int as low,
+      count(*) filter (where t.waiting_answer = 'stop')::int as stop,
+      count(*) filter (where t.status = 'active' and t.product_id is not null and greatest(t.created_at, w.last_seen_at, t.kept_at,
+          (select max(n.sent_at) from notifications n where n.tracking_id = t.id and n.status = 'sent' and n.type in ('target_reached', 'store_target')))
+          < now() - make_interval(days => ${WAITING.quietDays})
+        and (not (w.telegram_chat_id is not null or w.email_confirmed_at is not null) or t.waiting_asked_at < now() - make_interval(days => ${WAITING.answerDays})))::int as dormant
+    from trackings t join watchers w on w.id = t.watcher_id where not w.internal`;
+
   const savings = await caughtSavings(sql);
   const inStores = await storeCaught(sql);
 
@@ -210,6 +235,7 @@ export async function ownerReport(sql: postgres.Sql): Promise<OwnerReport> {
       failed: lastStore?.failed ?? 0, aborted: lastStore?.aborted ?? null, pendingMatches: cmp?.pending ?? 0,
       compared: cmp?.compared ?? 0, cheaperThere: cmp?.cheaper ?? 0 },
     cityPrices24h: city?.n ?? 0, manual24h: manual!, people: people!, connect7d: connect7d!, alerts: alerts!, savings: savings!, storeCaught: { count: inStores.count, amount: inStores.amount },
+    boughtPath: boughtPath!, waiting: waiting ?? null,
   };
 }
 

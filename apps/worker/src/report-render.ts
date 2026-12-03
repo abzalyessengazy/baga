@@ -114,6 +114,10 @@ export function renderOwnerReport(r: OwnerReport, commits: Commit[], now = new D
   out.push(`Confirmed: ${formatTenge(r.savings.confirmed)} (${r.savings.confirmedCount} bought)`);
   out.push(`Drops caught: ${formatTenge(r.savings.dropsCaught)} on ${r.savings.dropsCaughtCount} products`);
   out.push(`Found at other stores: ${r.storeCaught?.count ?? 0} times · ${formatTenge(r.storeCaught?.amount ?? 0)} below Kaspi`);
+  const b = r.boughtPath;
+  if (b) out.push(`«Вы купили?»: asked ${b.asked} · yes ${b.yes} · later ${b.later} · no ${b.no} · bought elsewhere ${b.elsewhere}`);
+  const qw = r.waiting;
+  if (qw) out.push(`«Всё ещё ждёте?»: asked ${qw.asked} · keep ${qw.keep} · new target ${qw.low} · stopped ${qw.stop} · dormant now ${qw.dormant}`);
   const a = r.alerts24h;
   out.push(`Alerts 24 h: ${a.products} products · ${a.messages.sent} messages sent${a.messages.failed ? `, ${a.messages.failed} failed` : ""} · ${a.clicks} clicks`);
 

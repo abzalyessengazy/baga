@@ -1,4 +1,4 @@
-import { formatTenge, isPermanentHttpStatus } from "@baga/core";
+import { formatTenge, isPermanentHttpStatus, lowerTargetOffer } from "@baga/core";
 import { lateCheck } from "./lateCheck";
 import { DeliveryError } from "./telegram";
 
@@ -30,6 +30,11 @@ const copy = {
     askYes: "Да, купил(а)",
     askLater: "Пока нет",
     askNo: "Нет, передумал(а)",
+    waitSubject: (title: string) => `Всё ещё ждёте эту цену? ${title}`,
+    waitLead: "Цена на Kaspi пока выше вашей. Если цена больше не нужна или хочется поставить другую — это пара нажатий.",
+    waitBelowLow: (pct: number) => `Ваша цена на ${pct}% ниже самой низкой за 30 дней.`,
+    waitChange: "Изменить мою цену",
+    waitMy: "Мои товары: убрать товар",
   },
   kk: {
     firstSubject: (title: string) => `Бағаны тексердік: ${title}`,
@@ -56,6 +61,11 @@ const copy = {
     askYes: "Иә, сатып алдым",
     askLater: "Әзірге жоқ",
     askNo: "Жоқ, ойымнан қайттым",
+    waitSubject: (title: string) => `Бұл бағаны әлі күтесіз бе? ${title}`,
+    waitLead: "Kaspi-дегі баға әзірге сіздің бағаңыздан жоғары. Баға енді керек болмаса немесе басқа баға қойғыңыз келсе — бірнеше рет басу жеткілікті.",
+    waitBelowLow: (pct: number) => `Сіздің бағаңыз 30 күндегі ең төмен бағадан ${pct}% төмен.`,
+    waitChange: "Бағамды өзгерту",
+    waitMy: "Менің тауарларым: тауарды алып тастау",
   },
 } as const;
 
@@ -147,6 +157,40 @@ export function renderBoughtEmail(p: { locale: Locale; title: string; answerUrl:
     "", `${c.stop}: ${p.stopUrl}`, "", c.footer,
   ].join("\n");
   return { subject: c.askSubject(p.title), html, text };
+}
+
+/**
+ * «Всё ещё ждёте?» by email (packages/core/src/waiting.ts): the same numbers as the Telegram question, with links to the
+ * product (change the target) and «Мои товары» (remove it). Opening either counts as a visit, which wakes the tracking.
+ */
+export function renderWaitingEmail(p: { locale: Locale; title: string; target: number | null; current: number | null; low30: number | null; productUrl: string; myUrl: string; stopUrl: string }) {
+  const c = copy[p.locale];
+  const low = lowerTargetOffer(p.target, p.low30);
+  const note = low !== null && p.target !== null ? c.waitBelowLow(Math.round(((low - p.target) / low) * 100)) : null;
+  const rows: [string, string][] = [
+    ...(p.target !== null ? [[c.target, formatTenge(p.target)] as [string, string]] : []),
+    ...(p.current !== null ? [[c.now, formatTenge(p.current)] as [string, string]] : []),
+    ...(p.low30 !== null ? [[c.low30, formatTenge(p.low30)] as [string, string]] : []),
+  ];
+  const link = (href: string, label: string, main: boolean) =>
+    `<a href="${escapeHtml(href)}" style="display:block;margin-top:8px;padding:12px 16px;text-decoration:none;border-radius:4px;${main
+      ? "background:#5b47e0;color:#fff" : "background:#fff;color:#1d2025;border:1px solid #b9bcc2"}">${escapeHtml(label)}</a>`;
+  const html = `<!doctype html><html lang="${p.locale}"><body style="margin:0;background:#e4e6e9;font-family:Menlo,Consolas,monospace;color:#1d2025">
+<table role="presentation" width="100%" style="padding:24px 12px"><tr><td align="center">
+<table role="presentation" width="360" style="background:#fbfbf8;padding:24px;border-radius:4px">
+<tr><td style="font-size:20px;font-weight:700;letter-spacing:2px;text-align:center">BAĞA</td></tr>
+<tr><td style="padding:16px 0 8px"><strong>${escapeHtml(p.title)}</strong></td></tr>
+${rows.map(([k, v]) => `<tr><td style="padding:2px 0">${escapeHtml(k)}: <strong>${escapeHtml(v)}</strong></td></tr>`).join("\n")}
+<tr><td style="padding:12px 0 16px;border-bottom:1px dashed #b9bcc2">${note ? `${escapeHtml(note)}<br><br>` : ""}${escapeHtml(c.waitLead)}</td></tr>
+<tr><td style="padding-top:12px;text-align:center">${link(p.productUrl, c.waitChange, true)}${link(p.myUrl, c.waitMy, false)}</td></tr>
+<tr><td style="padding-top:16px;text-align:center;font-size:13px"><a href="${escapeHtml(p.stopUrl)}" style="color:#5d6168">${c.stop}</a></td></tr>
+<tr><td style="padding-top:20px;font-size:11px;color:#8a8e95;text-align:center">${c.footer}</td></tr>
+</table></td></tr></table></body></html>`;
+  const text = [
+    p.title, "", ...rows.map(([k, v]) => `${k}: ${v}`), "", ...(note ? [note, ""] : []), c.waitLead, "",
+    `${c.waitChange}: ${p.productUrl}`, `${c.waitMy}: ${p.myUrl}`, "", `${c.stop}: ${p.stopUrl}`, "", c.footer,
+  ].join("\n");
+  return { subject: c.waitSubject(p.title), html, text };
 }
 
 function escapeHtml(s: string) {

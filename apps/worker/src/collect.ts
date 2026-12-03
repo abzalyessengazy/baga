@@ -9,18 +9,19 @@ import { queuedManualChecks, finishManualCheck, nextManualRetry, retryManualChec
 import { createMarketParser, snapshotOf, MarketParserError } from "./marketparser";
 import { refreshPages, checkedSince } from "./siteRefresh";
 import { renderStoreTargetTelegram, renderStoreTargetEmail, renderStoreTargetPush, type StoreTargetMessage } from "./storeTarget";
+import { notDormantSql, quietTrackingsReady, takeWaitingAsks } from "@baga/db";
 import { pushSubscriptionsOf, pushWorked, dropPushSubscription, storeTargetInfo, recordCaughtDrops, recordStoreCaught, moveBotVisits } from "@baga/db";
 import { accessCodeFor, dropUnusedKeys, saveSnapshot, claimNotifications, startSend, markSent, markFailed, tidyDeliveries, connectionOptions, requestProduct, attachShortLinkTrackings, weekMovers } from "@baga/db";
 import {
   evaluateAlert, isQuietProduct, VIEWED, priorityFor, newProductTurn, isStablePrice, isCalmPrice, isSteadyPrice, intervalFor, laterVariants, CALM, STABLE, STEADY, INTERVAL_MINUTES, PRIORITY_ORDER, USER_INTEREST, CATALOG, SEED_MIN_PRICE, backoffMinutes, isSuspiciousJump, type TrackingAlertState,
-  KASPI_CRAWL_DELAY_MS, CITIES, CITY_CHECKS, REFERENCE_CITY, type City, isCityDependent, isInVisitWindow, isManualCheckTime, needsPageRefresh, msUntilVisitWindow, targetForDrop, almatyDay, runningSale, type Priority, mayExplore, PARKED_MINUTES,
+  KASPI_CRAWL_DELAY_MS, CITIES, CITY_CHECKS, REFERENCE_CITY, type City, isCityDependent, isInVisitWindow, isManualCheckTime, needsPageRefresh, msUntilVisitWindow, targetForDrop, almatyDay, runningSale, type Priority, mayExplore, PARKED_MINUTES, WAITING, digestSendHour,
 } from "@baga/core";
 import postgres from "postgres";
 import { randomBytes } from "node:crypto";
 import { env } from "./env";
 import { CircuitBreaker, CityBreaker } from "./breaker";
-import { renderAlertEmail, renderBoughtEmail, sendViaResend } from "./email";
-import { renderTelegramAlert, renderTelegramBoughtAsk, sendTelegram, sendTelegramCard, DeliveryError, chatGone, type TelegramButton } from "./telegram";
+import { renderAlertEmail, renderBoughtEmail, renderWaitingEmail, sendViaResend } from "./email";
+import { renderTelegramAlert, renderTelegramBoughtAsk, renderTelegramWaitingAsk, sendTelegram, sendTelegramCard, DeliveryError, chatGone, type TelegramButton } from "./telegram";
 import { renderChannelPost } from "./channel";
 import { renderPushAlert, sendPush } from "./push";
 
@@ -309,6 +310,8 @@ async function main() {
   // Link scanners out of the visit counts, on every run (moveBotVisits; the owner, 30 Nov 2026). Never stops a run.
   try { const bots = await moveBotVisits(sql); if (bots) console.log(JSON.stringify({ botVisitsMoved: bots })); }
   catch (e) { console.log(`bot visits not moved: ${(e as Error).message}`); }
+  // Quiet trackings (migration 0049): off until the migration is applied.
+  quietReady = await quietTrackingsReady(sql).catch(() => false);
   if (MANUAL) return runManual();
   // Messages only, no Kaspi request: right after the store run (its «ваша цена есть на …» messages, migration 0040).
   if (process.argv.includes("--send")) { await sendQueued(); return; }
@@ -535,10 +538,16 @@ async function checkCities(runId: number, limit: number, onlyProduct?: number): 
 const canAlert = () => sql`(t.watcher_id is null or exists (select 1 from watchers w where w.id = t.watcher_id and (w.internal
   or w.telegram_chat_id is not null or w.email_confirmed_at is not null
   or exists (select 1 from push_subscriptions ps where ps.watcher_id = w.id))))`;
+/**
+ * Trackings nobody comes back to (packages/core/src/waiting.ts, 3 Dec 2026): a dormant tracking no longer makes its
+ * product tracked/hot; it still alerts whenever a check sees its target. Off until migration 0049 is applied.
+ */
+let quietReady = false;
+const notDormant = () => quietReady ? notDormantSql(sql) : sql`true`;
 const lanes = () => sql`
   select cs.product_id, cs.priority, cs.next_check_at,
     case
-      when exists (select 1 from trackings t where t.product_id = cs.product_id and t.status = 'active' and ${canAlert()}) then 0
+      when exists (select 1 from trackings t where t.product_id = cs.product_id and t.status = 'active' and ${canAlert()} and ${notDormant()}) then 0
       when p.last_viewed_at > now() - make_interval(days => ${USER_INTEREST.viewedWithinDays})
         and p.last_viewed_at > coalesce(s.last_checked_at, '-infinity')
         and (s.last_checked_at is null
@@ -672,7 +681,7 @@ async function loadVariants() {
 async function reschedule(productId: number, minPrice: number | null) {
   const [t] = await sql<{ n: number; dist: number | null }[]>`
     select count(*)::int as n, min((${minPrice}::int - target_price)::float / target_price * 100) as dist
-    from trackings t where t.product_id = ${productId} and t.status = 'active' and ${canAlert()}`;
+    from trackings t where t.product_id = ${productId} and t.status = 'active' and ${canAlert()} and ${notDormant()}`;
   // seed_rank: active seed products ahead of this one: priced SEED_MIN_PRICE.premium or more before cheaper ones,
   // then more Kaspi reviews. A product whose reviews are not known yet ranks 0 (daily) until its page is
   // refreshed, and does not push known ones down.
@@ -795,9 +804,9 @@ async function greetNewTrackings(): Promise<number> {
  * One notification row per connected channel. Telegram keeps the plain idempotency key (rows from before email
  * existed use it); email adds ":email". The unique key makes a duplicate impossible, even with overlapping runs.
  */
-async function queueNotification(sql: postgres.Sql | postgres.TransactionSql, t: { id: string; tg: boolean; mail: boolean; push?: boolean }, type: "first_price" | "target_reached" | "bought_ask", price: number, key: string) {
-  // Browser notifications carry price alerts only; "Вы купили?" needs answer buttons (Telegram, email, «Мои товары»).
-  const push = !!t.push && type !== "bought_ask";
+async function queueNotification(sql: postgres.Sql | postgres.TransactionSql, t: { id: string; tg: boolean; mail: boolean; push?: boolean }, type: "first_price" | "target_reached" | "bought_ask" | "still_waiting", price: number, key: string) {
+  // Browser notifications carry price alerts only; "Вы купили?" and «Всё ещё ждёте?» need answer buttons.
+  const push = !!t.push && type !== "bought_ask" && type !== "still_waiting";
   if (t.tg || t.mail || push) newMessages = true;
   if (t.tg) await sql`insert into notifications (tracking_id, type, channel, price, idempotency_key)
     values (${t.id}, ${type}, 'telegram', ${price}, ${key}) on conflict (idempotency_key) do nothing`;
@@ -881,7 +890,7 @@ async function storeMessage(q: { match_id: number | null; watcher_id: string; lo
 async function sendTelegramQueued() {
   const token = env.telegramBotToken();
   if (!token) return;
-  const queued = await sql<{ id: number; type: "first_price" | "target_reached" | "bought_ask" | "store_target"; match_id: number | null; price: number; created_at: Date; target_price: number | null; chat_id: string; locale: "ru" | "kk"; title: string; external_id: string; current: number | null; offer_count: number; bought_code: string | null; image: string | null; low30: number | null; seller: string | null; watcher_id: string }[]>`
+  const queued = await sql<{ id: number; type: "first_price" | "target_reached" | "bought_ask" | "store_target" | "still_waiting"; match_id: number | null; price: number; created_at: Date; target_price: number | null; chat_id: string; locale: "ru" | "kk"; title: string; external_id: string; current: number | null; offer_count: number; bought_code: string | null; image: string | null; low30: number | null; seller: string | null; watcher_id: string }[]>`
     select n.id, n.type, n.match_id::int as match_id, n.price, n.created_at, t.target_price, w.id as watcher_id, w.telegram_chat_id::text as chat_id, w.locale, p.title, p.external_id,
            -- A tracking in another city (migration 0028) gets that city's price, the one stored with its message, and none of
            -- Almaty's extras (seller count, 30-day low, cheapest seller; audit 20 Nov 2026).
@@ -903,6 +912,15 @@ async function sendTelegramQueued() {
         const m = await storeMessage(q, `/${q.locale}/p/${q.external_id}?utm_source=tg_store`);
         await startSend(sql, q.id);
         await markSent(sql, q.id, String(await sendTelegram(token, q.chat_id, renderStoreTargetTelegram(m))));
+      } catch (e) { await telegramFailed(q.id, q.chat_id, e); }
+      continue;
+    }
+    if (q.type === "still_waiting") {
+      try {
+        const msg = renderTelegramWaitingAsk({ locale: q.locale, title: q.title, code: q.bought_code ?? "", target: q.target_price, current: q.current, low30: q.low30,
+          productUrl: await enterUrl(q.watcher_id, q.locale, `/${q.locale}/p/${q.external_id}?utm_source=tg_waiting`) });
+        await startSend(sql, q.id);
+        await markSent(sql, q.id, String(await sendTelegram(token, q.chat_id, msg)));
       } catch (e) { await telegramFailed(q.id, q.chat_id, e); }
       continue;
     }
@@ -949,6 +967,7 @@ async function sendQueued(full = true) {
   if (full) {
     await tidyDeliveries(sql);
     await queueBoughtAsks();
+    await queueWaitingAsks();
     lastFullSend = Date.now();
   }
   newMessages = false;
@@ -993,13 +1012,37 @@ async function postToChannel(runId: number) {
 async function queueBoughtAsks() {
   await sql.begin(async (tx) => {
     const due = await tx<{ id: string; tg: boolean; mail: boolean }[]>`
-      update trackings t set bought_asked_at = now(), bought_code = replace(gen_random_uuid()::text, '-', '')
+      update trackings t set bought_asked_at = now(), bought_code = coalesce(t.bought_code, replace(gen_random_uuid()::text, '-', ''))
       from watchers w
       where w.id = t.watcher_id and t.bought is null and t.bought_asked_at is null and t.product_id is not null
         and exists (select 1 from notifications n where n.tracking_id = t.id and n.type = 'target_reached' and n.status = 'sent'
                     and n.sent_at between now() - interval '7 days' and now() - interval '20 hours')
       returning t.id, w.telegram_chat_id is not null as tg, w.email_confirmed_at is not null as mail`;
     for (const t of due) await queueNotification(tx, t, "bought_ask", 0, `${t.id}:bought`);
+    // «Пока нет»: asked once more WAITING.secondBoughtAskDays later (the owner, 3 Dec 2026), never a third time.
+    const again = await tx<{ id: string; tg: boolean; mail: boolean }[]>`
+      select t.id, w.telegram_chat_id is not null as tg, w.email_confirmed_at is not null as mail
+      from trackings t join watchers w on w.id = t.watcher_id
+      where t.bought = 'later' and t.status = 'active' and t.bought_code is not null and t.product_id is not null
+        and t.bought_at < now() - make_interval(days => ${WAITING.secondBoughtAskDays})
+        and (w.telegram_chat_id is not null or w.email_confirmed_at is not null)
+        and not exists (select 1 from notifications n where n.tracking_id = t.id and n.idempotency_key in (t.id || ':bought2', t.id || ':bought2:email'))`;
+    for (const t of again) await queueNotification(tx, t, "bought_ask", 0, `${t.id}:bought2`);
+  });
+}
+
+/**
+ * «Всё ещё ждёте?» (packages/core/src/waiting.ts): once per WAITING.askAgainDays, to a person with Telegram or a
+ * confirmed email whose tracking has been quiet WAITING.quietDays and whose target is still below Kaspi's price. Sent
+ * in the day only (as the 3-day note). The buttons answer with the tracking's answer code (bought_code).
+ */
+async function queueWaitingAsks() {
+  if (!quietReady || !digestSendHour(new Date())) return;
+  const day = new Date().toISOString().slice(0, 10);
+  await sql.begin(async (tx) => {
+    const due = await takeWaitingAsks(tx);
+    for (const t of due) await queueNotification(tx, t, "still_waiting", 0, `${t.id}:waiting:${day}`);
+    if (due.length) console.log(`still waiting? asked ${due.length}`);
   });
 }
 
@@ -1019,7 +1062,7 @@ async function cleanUp() {
 async function sendEmailQueued() {
   const key = env.resendApiKey();
   if (!key) return;
-  const queued = await sql<{ id: number; key: string; type: "first_price" | "target_reached" | "bought_ask" | "store_target"; match_id: number | null; price: number; created_at: Date; target_price: number | null; email: string; stop_code: string; locale: "ru" | "kk"; title: string; external_id: string; current: number | null; offer_count: number; bought_code: string | null; image: string | null; low30: number | null; seller: string | null; watcher_id: string }[]>`
+  const queued = await sql<{ id: number; key: string; type: "first_price" | "target_reached" | "bought_ask" | "store_target" | "still_waiting"; match_id: number | null; price: number; created_at: Date; target_price: number | null; email: string; stop_code: string; locale: "ru" | "kk"; title: string; external_id: string; current: number | null; offer_count: number; bought_code: string | null; image: string | null; low30: number | null; seller: string | null; watcher_id: string }[]>`
     select n.id, n.idempotency_key as key, n.type, n.match_id::int as match_id, n.price, n.created_at, t.target_price, w.id as watcher_id, w.email, w.email_stop_code as stop_code, w.locale, p.title, p.external_id,
            -- A tracking in another city (migration 0028) gets that city's price, the one stored with its message, and none of
            -- Almaty's extras (seller count, 30-day low, cheapest seller; audit 20 Nov 2026).
@@ -1048,7 +1091,11 @@ async function sendEmailQueued() {
       continue;
     }
     const stopUrl = `${site}/${q.locale}/email?stop=${q.stop_code}`;
-    const msg = q.type === "bought_ask" ? renderBoughtEmail({
+    const msg = q.type === "still_waiting" ? renderWaitingEmail({
+      locale: q.locale, title: q.title, target: q.target_price, current: q.current, low30: q.low30, stopUrl,
+      productUrl: await enterUrl(q.watcher_id, q.locale, `/${q.locale}/p/${q.external_id}?utm_source=email_waiting`),
+      myUrl: await enterUrl(q.watcher_id, q.locale, `/${q.locale}/my?utm_source=email_waiting`),
+    }) : q.type === "bought_ask" ? renderBoughtEmail({
       locale: q.locale, title: q.title, stopUrl,
       answerUrl: (a) => `${site}/${q.locale}/bought/${q.bought_code}?a=${a}`,
     }) : renderAlertEmail({
@@ -1077,7 +1124,7 @@ async function sendEmailQueued() {
 async function sendPushQueued() {
   const key = env.vapidPrivateKey();
   if (!key) return;
-  const queued = await sql<{ id: number; type: "first_price" | "target_reached" | "bought_ask" | "store_target"; match_id: number | null; price: number; target_price: number | null; watcher_id: string; locale: "ru" | "kk"; title: string; external_id: string; current: number | null; push_done: string[] }[]>`
+  const queued = await sql<{ id: number; type: "first_price" | "target_reached" | "bought_ask" | "store_target" | "still_waiting"; match_id: number | null; price: number; target_price: number | null; watcher_id: string; locale: "ru" | "kk"; title: string; external_id: string; current: number | null; push_done: string[] }[]>`
     select n.id, n.type, n.match_id::int as match_id, n.price, t.target_price, w.id as watcher_id, w.locale, p.title, p.external_id, case when coalesce(t.city, 'almaty') <> 'almaty' then n.price else s.current_min_price end as current,
            n.push_done::text[] as push_done
     from notifications n
@@ -1089,7 +1136,7 @@ async function sendPushQueued() {
   for (const q of queued) {
     try {
       await startSend(sql, q.id);
-      if (q.type === "bought_ask") throw new DeliveryError("no bought ask by push", true);
+      if (q.type === "bought_ask" || q.type === "still_waiting") throw new DeliveryError("no question by push", true);
       const path = `/${q.locale}/p/${q.external_id}?utm_source=push_store`;
       const msg = q.type === "store_target" ? renderStoreTargetPush({ ...(await storeMessage(q, path)), externalId: q.external_id, url: path }) : renderPushAlert({
         type: q.type, locale: q.locale, title: q.title, externalId: q.external_id,

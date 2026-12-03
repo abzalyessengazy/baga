@@ -85,3 +85,15 @@ describe("a late alert", () => {
     expect(renderTelegramAlert({ ...hit, now: new Date("2026-11-19T12:00:00Z") }).html).not.toContain("🕒");
   });
 });
+
+describe("«Всё ещё ждёте?»", () => {
+  it("offers the 30-day low as the target only when it is above the target", async () => {
+    const { renderTelegramWaitingAsk } = await import("./telegram");
+    const m = renderTelegramWaitingAsk({ locale: "ru", title: "iPhone", code: "abcdefghijklmnop", target: 400_000, current: 520_000, low30: 500_000, productUrl: "https://x/ru/p/1" });
+    expect(m.html).toContain("на 20% ниже самой низкой");
+    expect(m.buttons.map((b) => ("callback_data" in b ? b.callback_data : b.url))).toEqual([
+      "w:abcdefghijklmnop:keep", "w:abcdefghijklmnop:low", "w:abcdefghijklmnop:stop", "https://x/ru/p/1"]);
+    const k = renderTelegramWaitingAsk({ locale: "kk", title: "iPhone", code: "abcdefghijklmnop", target: 400_000, current: 520_000, low30: null, productUrl: "https://x/kk/p/1" });
+    expect(k.buttons).toHaveLength(3);
+  });
+});

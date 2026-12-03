@@ -1,4 +1,4 @@
-import { formatTenge, isPermanentHttpStatus } from "@baga/core";
+import { formatTenge, isPermanentHttpStatus, lowerTargetOffer } from "@baga/core";
 import { lateCheck } from "./lateCheck";
 
 /** Telegram alert texts (like email.ts, the worker's copy lives next to its sender). Sent as Telegram HTML. */
@@ -28,6 +28,13 @@ const copy = {
     askYes: "Да, купил(а)",
     askLater: "Пока нет",
     askNo: "Нет, передумал(а)",
+    waitTitle: "Всё ещё ждёте эту цену?",
+    waitText: "Цена на Kaspi пока выше вашей. Ответьте одной кнопкой.",
+    waitBelowLow: (pct: number) => `Ваша цена на ${pct}% ниже самой низкой за 30 дней.`,
+    waitKeep: "Ждать дальше",
+    waitLow: (price: string) => `Моя цена — ${price}`,
+    waitStop: "Больше не нужно",
+    waitOpen: "📈 История цены",
   },
   kk: {
     first: "Бағаны сіз үшін тексердік",
@@ -53,6 +60,13 @@ const copy = {
     askYes: "Иә, сатып алдым",
     askLater: "Әзірге жоқ",
     askNo: "Жоқ, ойымнан қайттым",
+    waitTitle: "Бұл бағаны әлі күтесіз бе?",
+    waitText: "Kaspi-дегі баға әзірге сіздің бағаңыздан жоғары. Бір батырмамен жауап беріңіз.",
+    waitBelowLow: (pct: number) => `Сіздің бағаңыз 30 күндегі ең төмен бағадан ${pct}% төмен.`,
+    waitKeep: "Күте беремін",
+    waitLow: (price: string) => `Менің бағам — ${price}`,
+    waitStop: "Енді керек емес",
+    waitOpen: "📈 Баға тарихы",
   },
 } as const;
 
@@ -119,6 +133,25 @@ export function renderTelegramBoughtAsk(p: { locale: Locale; title: string; code
   const html = [`🛍 <b>${c.askTitle}</b>`, "", `<b>${esc(p.title)}</b>`, "", c.askText].join("\n");
   const b = (text: string, a: string) => ({ text, callback_data: `b:${p.code}:${a}` });
   return { html, buttons: [b(c.askYes, "yes"), b(c.askLater, "later"), b(c.askNo, "no")] };
+}
+
+/**
+ * «Всё ещё ждёте?» after 30 quiet days (packages/core/src/waiting.ts): the target, Kaspi's price now and the 30-day low
+ * (observed prices only), and buttons answered in the website's webhook as `w:<code>:keep|low|stop`. «Моя цена — …»
+ * (the 30-day low as the new target) only when that low is above the target.
+ */
+export function renderTelegramWaitingAsk(p: { locale: Locale; title: string; code: string; target: number | null; current: number | null; low30: number | null; productUrl: string }): { html: string; buttons: TelegramButton[] } {
+  const c = copy[p.locale];
+  const low = lowerTargetOffer(p.target, p.low30);
+  const rows = [
+    p.target !== null ? `${c.yours}: <b>${formatTenge(p.target)}</b>` : null,
+    p.current !== null ? `${c.now}: ${formatTenge(p.current)}` : null,
+    p.low30 !== null ? `${c.low30}: ${formatTenge(p.low30)}` : null,
+  ].filter((r): r is string => r !== null);
+  const note = low !== null && p.target !== null ? c.waitBelowLow(Math.round(((low - p.target) / low) * 100)) : null;
+  const html = [`⏳ <b>${c.waitTitle}</b>`, "", `<b>${esc(p.title)}</b>`, "", ...rows, ...(note ? ["", note] : []), "", c.waitText].join("\n");
+  const b = (text: string, a: string) => ({ text, callback_data: `w:${p.code}:${a}` });
+  return { html, buttons: [b(c.waitKeep, "keep"), ...(low !== null ? [b(c.waitLow(formatTenge(low)), "low")] : []), b(c.waitStop, "stop"), { text: c.waitOpen, url: p.productUrl }] };
 }
 
 /** Telegram Bot API (not Kaspi). Throws on failure so the notification is marked failed. */

@@ -25,3 +25,4 @@ export * from "./push";
 export * from "./storeTargets";
 export * from "./savings";
 export * from "./webKaspiGate";
+export * from "./waiting";

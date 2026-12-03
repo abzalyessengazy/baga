@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getTranslations } from "next-intl/server";
-import { getSql, linkTelegram, getWatcherByChat, unlinkTelegram, listWatched, answerBought, stopDigestByChat, addReminder, dropReminders, BF_TOPIC, type BoughtAnswer, type Watcher } from "@baga/db";
+import { getSql, linkTelegram, getWatcherByChat, unlinkTelegram, listWatched, answerBought, answerWaiting, stopDigestByChat, addReminder, dropReminders, BF_TOPIC, type BoughtAnswer, type WaitingAnswer, type Watcher } from "@baga/db";
 import { formatTenge, slugName } from "@baga/core";
 import { sendTelegram, telegramCall, tgEscape } from "@/lib/telegram";
 import { siteUrl } from "@/lib/site";
@@ -28,6 +28,23 @@ async function onCallback(q: NonNullable<Update["callback_query"]>) {
     await telegramCall("answerCallbackQuery", { callback_query_id: q.id, text: ok ? tb("digestStopped") : undefined });
     if (ok && chat && q.message?.message_id) await telegramCall("editMessageReplyMarkup", { chat_id: chat, message_id: q.message.message_id, reply_markup: { inline_keyboard: [] } });
     if (ok && chat) await sendTelegram(String(chat), tgEscape(tb("digestStopped")));
+    return;
+  }
+  // «Всё ещё ждёте?» (migration 0049): keep / the 30-day low as the target / not needed.
+  const wm = /^w:([A-Za-z0-9_-]{16,64}):(keep|low|stop)$/.exec(q.data ?? "");
+  if (wm) {
+    const sqlW = getSql();
+    const r = sqlW ? await answerWaiting(sqlW, wm[1]!, wm[2] as WaitingAnswer).catch(() => null) : null;
+    if (!r) return telegramCall("answerCallbackQuery", { callback_query_id: q.id });
+    const t = await getTranslations({ locale: r.locale, namespace: "waiting" });
+    const reply = r.answer === "low" && r.target !== null ? t("low", { price: formatTenge(r.target) }) : t(r.answer === "stop" ? "stop" : "keep");
+    await telegramCall("answerCallbackQuery", { callback_query_id: q.id, text: t("saved") });
+    if (q.message?.chat?.id && q.message.message_id) {
+      await telegramCall("editMessageText", {
+        chat_id: q.message.chat.id, message_id: q.message.message_id, parse_mode: "HTML",
+        text: `${tgEscape(q.message.text ?? "")}\n\n<b>✓ ${tgEscape(reply)}</b>`,
+      });
+    }
     return;
   }
   const m = /^b:([A-Za-z0-9_-]{16,64}):(yes|later|no)$/.exec(q.data ?? "");

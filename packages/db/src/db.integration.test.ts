@@ -22,6 +22,7 @@ import { getPlatformStats } from "./stats";
 import { moveBotVisits } from "./funnel";
 import { queueStoreTargets } from "./storeTargets";
 import { recordStoreCaught, storeCaught } from "./savings";
+import { answerWaiting, notDormantSql, takeWaitingAsks } from "./waiting";
 import type { ProductSnapshot } from "@baga/kaspi";
 
 const url = process.env.TEST_DATABASE_URL;
@@ -660,6 +661,50 @@ describe.skipIf(!url)("database (disposable Postgres)", () => {
       for (const t of ["price_observations", "offers_current", "product_state", "store_prices", "city_prices", "caught_drops", "store_caught", "_migrations"]) {
         await expect(sql.begin(async (tx) => { await tx`set local role baga_web`; await tx.unsafe(`delete from ${t}`); }), t).rejects.toThrow(/permission denied/);
       }
+    });
+  });
+
+  describe("«Всё ещё ждёте?» (migration 0049)", () => {
+    async function quietTracking(externalId: string, target: number, opts: { asked?: boolean; chat?: boolean } = {}) {
+      await saveSnapshot(sql, { marketplace: "kaspi", externalId, title: `Product ${externalId}`, imageUrl: null, categoryPath: ["Cat"], reviews: null, rating: null,
+        offers: [{ sellerId: "m1", sellerName: "Shop", sellerRating: 4.9, sellerReviews: 100, price: 50_000, deliveryDuration: null, preorderDays: 0 }],
+        minPrice: 50_000, offerCount: 1, inStock: true, fetchedAt: new Date().toISOString() }, null, null);
+      const w = await watcher(opts.chat === false ? {} : { chat: 900 + ++n });
+      await sql`update watchers set last_seen_at = now() - interval '40 days' where id = ${w}`;
+      const [t] = await sql<{ id: string }[]>`insert into trackings (watcher_id, product_id, external_id, target_price, status, created_at, waiting_asked_at, bought_code)
+        values (${w}, (select id from products where external_id = ${externalId}), ${externalId}, ${target}, 'active', now() - interval '40 days',
+          ${opts.asked === false ? null : sql`now()`}, ${`code${hex64().slice(-20)}`})
+        returning id`;
+      const [c] = await sql<{ code: string }[]>`select bought_code as code from trackings where id = ${t!.id}`;
+      return { w, id: t!.id, code: c!.code };
+    }
+    it("keeps, lowers the target to the 30-day low, or removes", async () => {
+      const a = await quietTracking("300000101", 40_000);
+      expect(await answerWaiting(sql, a.code, "low")).toMatchObject({ answer: "low", target: 50_000 });
+      const [ra] = await sql<{ target_price: number; waiting_answer: string; kept_at: Date | null }[]>`select target_price, waiting_answer, kept_at from trackings where id = ${a.id}`;
+      expect(ra).toMatchObject({ target_price: 50_000, waiting_answer: "low" });
+      expect(ra!.kept_at).not.toBeNull();
+      // The low is no longer above the target: «low» keeps it as is.
+      expect(await answerWaiting(sql, a.code, "low")).toMatchObject({ answer: "keep", target: 50_000 });
+      const b = await quietTracking("300000102", 40_000);
+      expect(await answerWaiting(sql, b.code, "stop")).toMatchObject({ answer: "stop" });
+      const [rb] = await sql<{ status: string; removed_reason: string }[]>`select status, removed_reason from trackings where id = ${b.id}`;
+      expect(rb).toMatchObject({ status: "removed", removed_reason: "price_never_dropped" });
+      expect(await answerWaiting(sql, b.code, "keep")).toBeNull(); // removed: nothing to answer
+      expect(await answerWaiting(sql, "nosuchcode0000000000", "keep")).toBeNull();
+    });
+    it("asks a quiet tracking once, and makes one with no channel dormant", async () => {
+      const a = await quietTracking("300000103", 40_000, { asked: false });
+      const due = await takeWaitingAsks(sql);
+      expect(due.map((d) => d.id)).toContain(a.id);
+      expect(due.find((d) => d.id === a.id)).toMatchObject({ tg: true, mail: false });
+      expect((await takeWaitingAsks(sql)).map((d) => d.id)).not.toContain(a.id); // not again for 60 days
+      const b = await quietTracking("300000104", 40_000, { asked: false, chat: false });
+      const dormant = async (id: string) => (await sql<{ d: boolean }[]>`select not ${notDormantSql(sql)} as d from trackings t where t.id = ${id}`)[0]!.d;
+      expect(await dormant(b.id)).toBe(true);
+      expect(await dormant(a.id)).toBe(false); // just asked: 7 days to answer
+      await sql`update watchers set last_seen_at = now() where id = ${b.w}`;
+      expect(await dormant(b.id)).toBe(false); // a visit wakes it
     });
   });
 });
