@@ -5,9 +5,11 @@ import { MarketReceipt } from "./MarketReceipt";
 import { MyStrip } from "./MyStrip";
 import { DropsHint } from "./DropsHint";
 import { FromVideo } from "./FromVideo";
+import { ShareButton } from "./ShareButton";
 
 export function HomeHero() {
   const t = useTranslations("home");
+  const ts = useTranslations("share");
   return (
     <section className="wrap hero">
       <div className="hero-copy">
@@ -17,6 +19,7 @@ export function HomeHero() {
         <PasteForm />
         <DropsHint />
         <MyStrip />
+        <div className="share-home"><ShareButton path="" text={ts("home")} label={ts("homeButton")} /></div>
       </div>
       <MarketReceipt />
     </section>

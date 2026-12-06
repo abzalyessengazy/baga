@@ -64,6 +64,8 @@ export interface OwnerReport {
   boughtPath?: { asked: number; yes: number; later: number; no: number; elsewhere: number };
   /** «Всё ещё ждёте?» (migration 0049; null before it): asked, each answer, and trackings dormant now. */
   waiting?: { asked: number; keep: number; low: number; stop: number; dormant: number } | null;
+  /** «Поделиться» over 7 days (migration 0050), by the way it went (native, whatsapp, telegram, copy). */
+  shares7d?: { how: string; n: number }[];
 }
 
 /** Kazakhstan is one zone, UTC+5, since March 2024: Almaty and Atyrau days are the same. */
@@ -221,6 +223,10 @@ export async function ownerReport(sql: postgres.Sql): Promise<OwnerReport> {
         and (not (w.telegram_chat_id is not null or w.email_confirmed_at is not null) or t.waiting_asked_at < now() - make_interval(days => ${WAITING.answerDays})))::int as dormant
     from trackings t join watchers w on w.id = t.watcher_id where not w.internal`;
 
+  const shares7d = await sql<{ how: string; n: number }[]>`
+    select coalesce(detail, 'other') as how, count(*)::int as n from events
+    where name = 'share' and at > now() - interval '7 days' group by 1 order by 2 desc`;
+
   const savings = await caughtSavings(sql);
   const inStores = await storeCaught(sql);
 
@@ -235,7 +241,7 @@ export async function ownerReport(sql: postgres.Sql): Promise<OwnerReport> {
       failed: lastStore?.failed ?? 0, aborted: lastStore?.aborted ?? null, pendingMatches: cmp?.pending ?? 0,
       compared: cmp?.compared ?? 0, cheaperThere: cmp?.cheaper ?? 0 },
     cityPrices24h: city?.n ?? 0, manual24h: manual!, people: people!, connect7d: connect7d!, alerts: alerts!, savings: savings!, storeCaught: { count: inStores.count, amount: inStores.amount },
-    boughtPath: boughtPath!, waiting: waiting ?? null,
+    boughtPath: boughtPath!, waiting: waiting ?? null, shares7d,
   };
 }
 

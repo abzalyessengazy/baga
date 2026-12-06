@@ -109,6 +109,8 @@ export function renderOwnerReport(r: OwnerReport, commits: Commit[], now = new D
   const k = r.connect7d;
   out.push(`Reach: ${r.people.reachable} of ${r.people.trackers} people tracking can get an alert`);
   if (k.tracked) out.push(`Connect 7 d: ${k.tracked} visits set a price → ${k.tappedTelegram} tapped Telegram · ${k.sentEmail} sent an email → ${k.connected} connected in that visit`);
+  const sh = r.shares7d ?? [];
+  if (sh.length) out.push(`Shares 7 d: ${sh.reduce((a, x) => a + x.n, 0)} (${sh.map((x) => `${esc(x.how)} ${x.n}`).join(" · ")})`);
 
   out.push("", "<b>Savings</b>");
   out.push(`Confirmed: ${formatTenge(r.savings.confirmed)} (${r.savings.confirmedCount} bought)`);

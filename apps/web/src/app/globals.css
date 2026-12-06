@@ -1566,3 +1566,23 @@ span.ticker-thumb { background: var(--paper-shade); box-shadow: none; }
 .from-video-more a { display: inline-block; min-height: 44px; padding: 10px 0; color: var(--stamp); }
 .from-video-hint { margin: 4px 0 0; font-size: 0.875rem; color: var(--ink-soft); }
 .paste-fallback { display: inline-block; min-height: 44px; margin: 2px 2px 0; padding: 10px 0; text-align: left; font-size: var(--step--1); font-weight: 600; color: var(--stamp-on-counter); text-decoration: underline; text-underline-offset: 3px; }
+
+/* «Поделиться» (ShareButton, 6 Dec 2026): beside «Следить за ценой» as a square icon; alone, with its label. */
+.cta-row { display: flex; align-items: stretch; gap: 10px; margin: 14px 0 4px; }
+.cta-row .track-jump { flex: 1; width: auto; margin: 0; }
+.share { position: relative; display: inline-flex; }
+.share-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 48px; min-height: 48px; padding: 0 14px;
+  border: 1.5px solid var(--ink); background: transparent; color: var(--ink); border-radius: 7px; font-family: var(--font-ui); font-weight: 700; cursor: pointer; }
+.cta-row .track-jump + .share .share-btn:not(.has-label) { padding: 0; width: 52px; }
+.cta-row .track-jump + .share .share-btn:not(.has-label) .share-label { display: none; }
+.cta-row > .share:only-child { flex: 1; }
+.cta-row > .share:only-child .share-btn { width: 100%; }
+@media (hover: hover) and (pointer: fine) { .share-btn:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); } }
+.share-btn:focus-visible { outline: 2px solid var(--stamp); outline-offset: 2px; }
+.share-menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 30; min-width: 220px; display: flex; flex-direction: column;
+  background: var(--paper, #fbfbf8); border: 1px solid var(--rule, #b9bcc2); border-radius: 8px; box-shadow: 0 12px 30px rgba(24, 26, 34, .18); padding: 6px; }
+.share-menu a, .share-menu button { display: flex; align-items: center; min-height: 44px; padding: 0 12px; border: 0; background: none; text-align: left;
+  font: inherit; font-family: var(--font-ui); font-weight: 600; color: var(--ink); text-decoration: none; border-radius: 6px; cursor: pointer; }
+.share-menu a:hover, .share-menu button:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
+.share-home { margin: 14px 0 0; }
+.share-home .share-btn { border-width: 1.5px; }

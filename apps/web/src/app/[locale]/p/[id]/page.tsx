@@ -9,6 +9,7 @@ import { Related } from "@/components/Related";
 import { PriceChart } from "@/components/PriceChart";
 import { TrackPanelLive } from "@/components/TrackPanelLive";
 import { TrackJump, TrackBar } from "@/components/TrackCta";
+import { ShareButton } from "@/components/ShareButton";
 import { SaleCheck } from "@/components/SaleCheck";
 import { botUsername, emailReady } from "@/lib/watcher";
 import { dayMonth, type DatesT } from "@/lib/dayMonth";
@@ -61,7 +62,7 @@ export default async function ProductPage({ params }: Props) {
   const { locale, id } = await params;
   setRequestLocale(locale);
   if (!/^\d{5,12}$/.test(id)) notFound();
-  const [t, tr, tv, tdates] = await Promise.all([getTranslations("product"), getTranslations("receipt"), getTranslations("verdict"), getTranslations("dates")]);
+  const [t, tr, tv, tdates, ts] = await Promise.all([getTranslations("product"), getTranslations("receipt"), getTranslations("verdict"), getTranslations("dates"), getTranslations("share")]);
   const td = tdates as unknown as DatesT;
   const r = await getProductView(id);
   // No price yet (DECISIONS.md, 2026-11-16 "Cached product pages"): this page is cached, so the lookup and the queue,
@@ -274,7 +275,12 @@ export default async function ProductPage({ params }: Props) {
         )}
         </>))}
         {/* One tap to the coupon, right under what people read first (16 Nov: on a phone it sat ~2.5 screens down). */}
-        {!v.delisted && <TrackJump />}
+        {/* «Следить за ценой» with «Поделиться» beside it (the owner, 6 Dec 2026); alone, the share button shows its label. */}
+        <div className="cta-row">
+          {!v.delisted && <TrackJump />}
+          <ShareButton path={`/p/${v.externalId}`} externalId={v.externalId}
+            text={v.minPrice !== null && !v.delisted ? ts("product", { title: v.title, price: f(v.minPrice) }) : ts("productNoPrice", { title: v.title })} />
+        </div>
         <SaleCheck history={v.history} locale={L} />
         <hr className="rule" />
         <h2 className="receipt-caption" style={{ fontSize: "inherit", fontWeight: 400, margin: "0 0 6px" }}>{t("historyTitle")}</h2>
