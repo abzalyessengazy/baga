@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bestCandidate, esimOnly, kaspiColour, looseCandidates, mismatch, storeIndex, storeTokens, titleMemory, titleTokens, twoOfTheSame } from "./matching";
+import { bestCandidate, esimOnly, kaspiColour, looseCandidates, mismatch, storeIndex, storeTokens, titleMemory, titleTokens, twoOfTheSame, isGiftListing } from "./matching";
 
 // Real pairs from the 7 Nov 2026 Technodom test requests (Kaspi title, Technodom address, Technodom title).
 const same = (kaspi: string, slug: string, title?: string) => expect(mismatch(kaspi, storeTokens(slug, title))).toBeNull();
@@ -145,5 +145,14 @@ describe("Apple colour names", () => {
     expect(mismatch("Смартфон Apple iPhone 17 256Gb NanoSIM+eSIM зеленый", s, "Смартфон Apple iPhone 17 8/256GB Sage")).toBeNull();
     const m = storeTokens("smartfoniy-apple-iphone-17-256gb-mist-blue-x3", "Смартфон Apple iPhone 17 8/256GB Mist Blue");
     expect(mismatch("Смартфон Apple iPhone 17 256Gb NanoSIM+eSIM голубой", m, "Смартфон Apple iPhone 17 8/256GB Mist Blue")).toBeNull();
+  });
+});
+
+describe("gift listings", () => {
+  it("knows a Kaspi listing sold with a gift", () => {
+    expect(isGiftListing("Смартфон Apple iPhone Air 256Gb белый + подарок")).toBe(true);
+    expect(isGiftListing("Смартфон Samsung Galaxy A17 +Подарок")).toBe(true);
+    expect(isGiftListing("Смартфон Apple iPhone 17 Pro Max 256Gb NanoSIM+eSIM серебристый")).toBe(false);
+    expect(isGiftListing("Dyson Airwrap Complete Long HS05 + 2 расчески и чехол")).toBe(false);
   });
 });

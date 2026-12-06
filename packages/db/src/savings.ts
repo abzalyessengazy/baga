@@ -1,4 +1,5 @@
 import type postgres from "postgres";
+import { GIFT_LISTING_PATTERN } from "@baga/core";
 
 /**
  * What BAĞA's alerts caught (the owner's report since 12 Nov; on the home page since 20 Nov 2026, the owner: «it doesn't
@@ -50,7 +51,9 @@ export async function storeCaught(sql: postgres.Sql): Promise<StoreCaught> {
         union all
         select c.product_id, c.kaspi_price - c.store_price from store_caught c
         where not exists (select 1 from live l where l.tracking_id = c.tracking_id and l.match_id = c.match_id))
-      select count(*)::int as count, coalesce(sum(below), 0)::float8 as amount, count(distinct product_id)::int as products from every`;
+      select count(*)::int as count, coalesce(sum(below), 0)::float8 as amount, count(distinct product_id)::int as products from every
+      -- A Kaspi listing «+ подарок» is left out of the sum (GIFT_LISTING_PATTERN): its Kaspi price is the gift bundle's.
+      where not exists (select 1 from products p where p.id = every.product_id and p.title ~* ${GIFT_LISTING_PATTERN})`;
     return r ?? { count: 0, amount: 0, products: 0 };
   } catch (e) {
     if ((e as { code?: string }).code === "42P01") return { count: 0, amount: 0, products: 0 };

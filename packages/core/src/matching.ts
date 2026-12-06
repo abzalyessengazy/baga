@@ -95,6 +95,14 @@ export function esimOnly(title: string): boolean {
   return /dual\s*e-?sim/.test(t) || (/\be-?sim\b/.test(t) && !/nano-?\s*sim|\bsim\s*\+|\+\s*e?sim|dual\s*sim/.test(t));
 }
 
+/**
+ * A Kaspi listing sold with a gift, «iPhone Air 256Gb белый + подарок» (often priced far above the plain item). Its
+ * store finds still reach the person, but are left out of the home page's «нашлась в других магазинах» sum (the owner,
+ * 6 Dec 2026: one such listing made 329 000 ₸ of 378 147 ₸). The pattern is also used in SQL (Postgres ~*).
+ */
+export const GIFT_LISTING_PATTERN = "\\+\\s*(подар|сыйлық)";
+export const isGiftListing = (title: string): boolean => new RegExp(GIFT_LISTING_PATTERN, "i").test(title);
+
 /** A Kaspi listing of two units: «HONOR x7 play белый + x7 play белый» (23 Nov 2026 audit). «+ подарок» is not. */
 export function twoOfTheSame(title: string): boolean {
   const parts = title.split(/\s\+\s/);
