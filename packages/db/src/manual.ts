@@ -6,6 +6,12 @@ import type postgres from "postgres";
  * top of the daily budget (the collector's minutes are not touched), paced like every Kaspi request.
  */
 export const MANUAL_CHECKS = {
+  /**
+   * Off since 7 Dec 2026 (the owner, after two 403/429 on the first request, 5 and 6 Dec): the site asks for none and the
+   * worker hands any queued one to the collector, which checks visitors' products first in its window. true turns
+   * them back on, as they were from 2 Dec (our own request, MANUAL_SOURCE=marketparser for MarketParser).
+   */
+  enabled: false,
   /** In all, per Almaty day. */
   perDay: 40,
   /** Per visitor (daily-rotating IP hash), per Almaty day. */

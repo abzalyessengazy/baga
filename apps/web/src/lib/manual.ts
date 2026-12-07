@@ -1,7 +1,7 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import { almatyDay, isManualCheckTime } from "@baga/core";
-import { getSql, requestManualCheck, manualCheckState, type ManualRequest, type ManualTarget } from "@baga/db";
+import { getSql, requestManualCheck, manualCheckState, MANUAL_CHECKS, type ManualRequest, type ManualTarget } from "@baga/db";
 
 /**
  * A visitor's own product checked on request outside the collector's window (DECISIONS.md 2026-11-09, CLAUDE.md
@@ -41,7 +41,8 @@ export async function startManualWorkflow(): Promise<boolean> {
 
 /** After a visitor's product or link was queued: ask for a manual check when it is the time for one. */
 export async function requestManual(target: ManualTarget, ip: string): Promise<ManualRequest | "not_now" | "unavailable"> {
-  if (!manualAccepted()) return "not_now";
+  // Manual checks off (MANUAL_CHECKS.enabled, 7 Dec 2026): the product waits for the collector, as outside the hours.
+  if (!MANUAL_CHECKS.enabled || !manualAccepted()) return "not_now";
   const sql = getSql();
   if (!sql) return "unavailable";
   const r = await requestManualCheck(sql, target, requester(ip));

@@ -117,6 +117,13 @@ async function runManual() {
     console.log(JSON.stringify({ manual: "nothing queued" }));
     return;
   }
+  // Manual checks off (MANUAL_CHECKS.enabled, 7 Dec 2026): no Kaspi request; the collector takes what is queued.
+  if (!MANUAL_CHECKS.enabled) {
+    for (const r of await queuedManualChecks(sql, 100)) await finishManualCheck(sql, r.id, "collector", "manual checks are off");
+    await sendQueued();
+    console.log(JSON.stringify({ manual: "off: the collector checks them in its window" }));
+    return;
+  }
   if (!MANUAL_VIA_MP) return runManualKaspi();
   const mpKey = process.env.MARKETPARSER_API_KEY?.trim();
   const mpCampaign = process.env.MARKETPARSER_CAMPAIGN_ID?.trim();
