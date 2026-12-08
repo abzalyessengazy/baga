@@ -96,6 +96,8 @@ export function ProfileQuiz() {
       const me = await loadMyProfile();
       if (!live) return;
       if (me?.profile?.profileAt) { write({ done: true }); return; }
+      // Never over the product page tour (Tour.tsx): the next page load asks instead.
+      if (document.querySelector(".tour")) return;
       void show();
     }, 3500);
     return () => { live = false; clearTimeout(timer); };

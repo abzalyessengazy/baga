@@ -32,7 +32,7 @@ export function Feedback() {
 
   if (!open) {
     return (
-      <p><button type="button" className="link-btn" onClick={() => { setOpen(true); setState("idle"); setMsg(null); }}>{tf("feedback")}</button></p>
+      <p><button type="button" className="link-btn" data-tour="feedback" onClick={() => { setOpen(true); setState("idle"); setMsg(null); }}>{tf("feedback")}</button></p>
     );
   }
   return (

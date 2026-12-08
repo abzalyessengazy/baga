@@ -11,6 +11,7 @@ import { TrackPanelLive } from "@/components/TrackPanelLive";
 import { TrackJump, TrackBar } from "@/components/TrackCta";
 import { ShareButton } from "@/components/ShareButton";
 import { SaleCheck } from "@/components/SaleCheck";
+import { Tour } from "@/components/Tour";
 import { botUsername, emailReady } from "@/lib/watcher";
 import { dayMonth, type DatesT } from "@/lib/dayMonth";
 import { jsonLdHtml } from "@/lib/jsonLd";
@@ -218,7 +219,7 @@ export default async function ProductPage({ params }: Props) {
         {local && <CityPicker />}
         {perCity(({ city, inCity, cityName, showCity, totalPrice, offerCount, shownIn }) => (<>
         {inCity && !showCity && <p className="note city-note">{t("cityNotChecked", { city: cityName })}</p>}
-        <div className="total">
+        <div className="total" data-tour="price">
           <span className="total-label">{tr("total")}</span>
           <span className="total-value">{v.delisted ? t("delisted") : totalPrice !== null ? f(totalPrice) : local ? t("cityNotSold", { city: shownIn }) : t("outOfStockCity")}</span>
           {/* Almaty's price, national for most goods; goods sold by local shops have the city picker above (10 Nov 2026). */}
@@ -232,18 +233,18 @@ export default async function ProductPage({ params }: Props) {
         {showCity && <p className="note city-note">{t("cityHistoryNote")}</p>}
         {verdict && !showCity && (
           <>
-            <div className="verdict-line">
+            <div className="verdict-line" data-tour="price">
               <span className="receipt-sub">{tr("verdict")}</span>
               <span className={`stamp is-${verdict.kind}`}>{tv(verdict.kind)}</span>
             </div>
-            <p className="verdict-text">{verdictText}{verdictWas && <> <strong>{verdictWas}</strong></>}</p>
+            <p className="verdict-text" data-tour="price">{verdictText}{verdictWas && <> <strong>{verdictWas}</strong></>}</p>
           </>
         )}
         {/* Other stores, all in one place right under the verdict and above Kaspi's sellers (the owner, 17 Nov: one at the
             top and the rest at the bottom read as two lists): the store's own price, never adjusted, exact items first;
             a colour-only doubt apart as «похожий». A plain name chip, never the store's logo (DECISIONS 2026-11-07). */}
         {!showCity && v.minPrice !== null && v.elsewhere.length > 0 && (
-          <section className="elsewhere is-top" id="elsewhere" aria-label={t("elsewhereTitle")}>
+          <section className="elsewhere is-top" id="elsewhere" data-tour="stores" aria-label={t("elsewhereTitle")}>
             <h2 className="elsewhere-title">{t("elsewhereTitle")}</h2>
             {v.elsewhere.filter((o) => o.kind === "exact").map((o) => {
               const d = o.price - v.minPrice!;
@@ -283,6 +284,8 @@ export default async function ProductPage({ params }: Props) {
         </div>
         <SaleCheck history={v.history} locale={L} />
         <hr className="rule" />
+        {/* data-tour: the parts the first-visit tour lights up (components/Tour.tsx). */}
+        <div data-tour="history">
         <h2 className="receipt-caption" style={{ fontSize: "inherit", fontWeight: 400, margin: "0 0 6px" }}>{t("historyTitle")}</h2>
         {perCity(({ city, showCity, cityName, totalPrice }) => {
           const h = showCity ? cityHistories.get(city) ?? [] : v.history;
@@ -291,7 +294,9 @@ export default async function ProductPage({ params }: Props) {
         {/* Calm 2+ weeks, nobody tracks it: checked weekly (DECISIONS 2026-11-18). Says why the bars thinned out and how to
             bring daily checks back. */}
         {v.weekly && !v.delisted && <p className="chart-note"><span aria-hidden>⏸</span> {t("weeklyNote")}</p>}
+        </div>
         <hr className="rule" />
+        <div data-tour="sellers">
         <h2 className="receipt-caption" style={{ fontSize: "inherit", fontWeight: 400, margin: "0 0 6px" }}>{t("sellersTitle")}</h2>
         {perCity(({ city, sellerRows, shownCount, checkedAt, shownIn, offerCount }) => (<>
         {sellerRows.length > 0
@@ -299,6 +304,7 @@ export default async function ProductPage({ params }: Props) {
           : <p className="verdict-text">{v.delisted ? t("delisted") : local ? t("cityNotSold", { city: shownIn }) : t("outOfStockCity")}</p>}
         {offerCount > shownCount && <p className="note">{t("moreSellers", { count: offerCount - shownCount })}</p>}
         </>))}
+        </div>
         <p className="note">{local ? t("cityPrice") : t("nationalPrice")}</p>
         {/* The stores where no identical item has been found yet: said once, at the very bottom (the owner, 17 Nov).
             Halyk Market is checked for phones only (DECISIONS 2026-11-17). Not for city-dependent goods, which those
@@ -308,7 +314,7 @@ export default async function ProductPage({ params }: Props) {
           const missing = checked.filter(([code]) => !v.elsewhere.some((o) => o.store === code));
           if (v.minPrice === null || local || missing.length === 0) return null;
           return (
-            <section className="elsewhere" aria-label={t("elsewhereTitle")}>
+            <section className="elsewhere" data-tour={v.elsewhere.length === 0 ? "stores" : undefined} aria-label={t("elsewhereTitle")}>
               {v.elsewhere.length === 0 && <h2 className="elsewhere-title">{t("elsewhereTitle")}</h2>}
               <p className="elsewhere-none">
                 {missing.map(([code, name]) => <span key={code}><span className={`store-chip is-${code}`}>{name}</span>{" "}</span>)}
@@ -328,6 +334,7 @@ export default async function ProductPage({ params }: Props) {
           related={<Related lists={await alreadyTracked(v.externalId, null, 6)} locale={L} />} />
       )}
       {!v.delisted && <TrackBar />}
+      {!v.delisted && v.minPrice !== null && <Tour externalId={v.externalId} />}
     </main>
   );
 }

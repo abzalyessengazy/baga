@@ -66,6 +66,8 @@ export interface OwnerReport {
   waiting?: { asked: number; keep: number; low: number; stop: number; dormant: number } | null;
   /** «Поделиться» over 7 days (migration 0050), by the way it went (native, whatsapp, telegram, copy). */
   shares7d?: { how: string; n: number }[];
+  /** The product page tour, last 7 days (migration 0051): visits that saw it, finished, skipped (by step), and how many of each then set a price. */
+  tour7d?: { started: number; done: number; skipped: number; doneTracked: number; skippedTracked: number; skips: { step: string; n: number }[] };
 }
 
 /** Kazakhstan is one zone, UTC+5, since March 2024: Almaty and Atyrau days are the same. */
@@ -227,6 +229,20 @@ export async function ownerReport(sql: postgres.Sql): Promise<OwnerReport> {
     select coalesce(detail, 'other') as how, count(*)::int as n from events
     where name = 'share' and at > now() - interval '7 days' group by 1 order by 2 desc`;
 
+  const [tourRow] = await sql<{ started: number; done: number; skipped: number; doneTracked: number; skippedTracked: number }[]>`
+    with t as (select sid, detail from events where name = 'tour' and at > now() - interval '7 days'),
+      tracked as (select distinct sid from events where name = 'track' and at > now() - interval '7 days')
+    select count(distinct sid) filter (where detail in ('start', 'replay'))::int as started,
+      count(distinct sid) filter (where detail = 'done')::int as done,
+      count(distinct sid) filter (where left(detail, 5) = 'skip_')::int as skipped,
+      count(distinct sid) filter (where detail = 'done' and sid in (select sid from tracked))::int as "doneTracked",
+      count(distinct sid) filter (where left(detail, 5) = 'skip_' and sid in (select sid from tracked))::int as "skippedTracked"
+    from t`;
+  const tourSkips = await sql<{ step: string; n: number }[]>`
+    select substr(detail, 6) as step, count(*)::int as n from events
+    where name = 'tour' and left(detail, 5) = 'skip_' and at > now() - interval '7 days' group by 1 order by 2 desc`;
+  const tour7d = tourRow ? { ...tourRow, skips: tourSkips } : undefined;
+
   const savings = await caughtSavings(sql);
   const inStores = await storeCaught(sql);
 
@@ -241,7 +257,7 @@ export async function ownerReport(sql: postgres.Sql): Promise<OwnerReport> {
       failed: lastStore?.failed ?? 0, aborted: lastStore?.aborted ?? null, pendingMatches: cmp?.pending ?? 0,
       compared: cmp?.compared ?? 0, cheaperThere: cmp?.cheaper ?? 0 },
     cityPrices24h: city?.n ?? 0, manual24h: manual!, people: people!, connect7d: connect7d!, alerts: alerts!, savings: savings!, storeCaught: { count: inStores.count, amount: inStores.amount },
-    boughtPath: boughtPath!, waiting: waiting ?? null, shares7d,
+    boughtPath: boughtPath!, waiting: waiting ?? null, shares7d, tour7d,
   };
 }
 
