@@ -22,7 +22,7 @@ import { env } from "./env";
 import { CircuitBreaker, CityBreaker } from "./breaker";
 import { renderAlertEmail, renderBoughtEmail, renderWaitingEmail, sendViaResend } from "./email";
 import { renderTelegramAlert, renderTelegramBoughtAsk, renderTelegramWaitingAsk, sendTelegram, sendTelegramCard, DeliveryError, chatGone, type TelegramButton } from "./telegram";
-import { renderChannelPost, renderDailyPost, renderWeeklyPost, isWeeklyDay, pickForChannel, CHANNEL } from "./channel";
+import { renderChannelPost, renderDailyPost, renderWeeklyPost, isWeeklyDay, pickForChannel, sendChannelPost, CHANNEL } from "./channel";
 import { renderPushAlert, sendPush } from "./push";
 
 const sql = postgres(env.databaseUrl(), { max: 2, ...connectionOptions(env.databaseUrl()) });
@@ -1011,7 +1011,7 @@ async function postToChannel(runId: number) {
     const up = pickForChannel(await weekMovers(sql, "up", 30, CHANNEL.minPct), CHANNEL.weeklyUp);
     const msg = renderWeeklyPost({ locale, pct, tenge, up, site, day });
     if (!msg) { console.log("channel post: nothing moved this week"); return; }
-    await sendTelegram(token, channel, msg);
+    await sendChannelPost(token, channel, msg);
     console.log(`channel post: weekly, ${pct.length}+${tenge.length} drops, ${up.length} rises`);
     return;
   }
@@ -1022,13 +1022,13 @@ async function postToChannel(runId: number) {
   const weekIds = new Set(weekDown.map((m) => m.externalId));
   const drops = today.day === day ? today.down.filter((m) => stillMoving(m) && m.pct <= -CHANNEL.minPct && m.now >= CHEAP.price && weekIds.has(m.externalId)) : [];
   if (drops.length) {
-    await sendTelegram(token, channel, renderDailyPost({ locale, drops: pickForChannel(drops, CHANNEL.daily), site, day, saleId }));
+    await sendChannelPost(token, channel, renderDailyPost({ locale, drops: pickForChannel(drops, CHANNEL.daily), site, day, saleId }));
     console.log(`channel post: daily, ${drops.length} drops today`);
     return;
   }
   const movers = pickForChannel(weekDown, CHANNEL.daily);
   if (!movers.length) { console.log("channel post: no drops of 5% or more"); return; }
-  await sendTelegram(token, channel, renderChannelPost({ locale, movers, site, day, saleId }));
+  await sendChannelPost(token, channel, renderChannelPost({ locale, movers, site, day, saleId }));
   console.log(`channel post: ${movers.length} drops this week`);
 }
 

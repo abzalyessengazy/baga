@@ -191,6 +191,25 @@ export async function sendTelegramPhotos(token: string, chatId: string, urls: st
 }
 
 /**
+ * Product photos with a caption (the channel posts, 9 Dec 2026): an album of 2–10 photos (sendMediaGroup) or one photo,
+ * the HTML caption under them (at most 1024 visible characters). Telegram's servers fetch the picture links (Kaspi's
+ * image server); our server requests nothing from Kaspi. An album carries no buttons.
+ */
+export async function sendTelegramAlbum(token: string, chatId: string, urls: string[], captionHtml: string): Promise<void> {
+  const one = urls.length === 1;
+  const res = await fetch(`https://api.telegram.org/bot${token}/${one ? "sendPhoto" : "sendMediaGroup"}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(one
+      ? { chat_id: chatId, photo: urls[0], caption: captionHtml, parse_mode: "HTML" }
+      : { chat_id: chatId, media: urls.slice(0, 10).map((u, i) => (i ? { type: "photo", media: u } : { type: "photo", media: u, caption: captionHtml, parse_mode: "HTML" })) }),
+    signal: AbortSignal.timeout(30_000),
+  }).catch((e) => sentMaybe("telegram album", e));
+  const body = (await res.json().catch(() => ({}))) as { ok?: boolean; description?: string };
+  if (!res.ok || !body.ok) throw new DeliveryError(`telegram album ${res.status}: ${body.description ?? ""}`.slice(0, 300), isPermanentHttpStatus(res.status));
+}
+
+/**
  * A request that timed out may still have been delivered (Telegram answered late): giving the message up is safer
  * than sending it twice (audit 20 Nov 2026), as for a send a crash interrupted (tidyDeliveries). A failure before
  * anything was sent (no connection) stays temporary and is retried.

@@ -1,6 +1,6 @@
 import { formatTenge, isGiftListing, shortTitle } from "@baga/core";
 import type { Mover } from "@baga/db";
-import type { TelegramButton } from "./telegram";
+import { sendTelegram, sendTelegramAlbum, DeliveryError, type TelegramButton } from "./telegram";
 
 /**
  * The daily post in BAĞA's public Telegram channel (DECISIONS.md, 2026-11-03 "Sale check, week movers, channel"):
@@ -27,7 +27,12 @@ const copy = {
 
 const esc = (s: string) => s.replace(/[&<>]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[ch]!);
 
-type Post = { html: string; buttons: TelegramButton[] };
+/**
+ * A channel post: the text with its buttons, and — when every product has a photo — the same list as the caption of an
+ * album of their photos, numbered to match (the owner, 9 Dec 2026: «add icons of products»), the buttons' links at the
+ * caption's end (an album carries no buttons).
+ */
+export type Post = { html: string; buttons: TelegramButton[]; photos: string[]; caption: string | null };
 
 /**
  * Daily and weekly posts (the owner, 9 Dec 2026: «set up daily and weekly posts to automatically publish»; short, with
@@ -58,7 +63,8 @@ const copy2 = {
   },
 } as const;
 
-type Line = Pick<Mover, "externalId" | "title" | "titleKk" | "was" | "now" | "pct">;
+type Line = Pick<Mover, "externalId" | "title" | "titleKk" | "imageUrl" | "was" | "now" | "pct">;
+const NUM = ["1️⃣", "2️⃣", "3️⃣", "4️⃣", "5️⃣", "6️⃣", "7️⃣", "8️⃣", "9️⃣", "🔟"];
 
 /** A name that fits a line: before the spec list (« / Intel Core…»), at most 42 characters. */
 export function channelName(title: string): string {
@@ -66,55 +72,77 @@ export function channelName(title: string): string {
   return t.length > 42 ? `${t.slice(0, 41).trimEnd()}…` : t;
 }
 
-function lines(ms: Line[], locale: Locale, site: string, tenge = false): string[] {
+/** Two lines a product: its number and linked name; the old price struck out, today's, and the change. */
+function lines(ms: Line[], locale: Locale, site: string, from = 0, tenge = false): string[] {
   const f = (n: number) => formatTenge(n, locale);
   const link = (id: string) => `${site}/${locale}/p/${id}?utm_source=tg_channel`;
-  return ms.map((m) => {
+  return ms.flatMap((m, i) => {
     const down = m.now < m.was;
     const change = tenge ? f(Math.abs(m.now - m.was)) : `${Math.abs(m.pct)}%`;
-    return `${down ? "🔻" : "🔺"}${change} <a href="${link(m.externalId)}">${esc(channelName((locale === "kk" && m.titleKk) || m.title))}</a> — <b>${f(m.now)}</b>`;
+    return [
+      ...(i ? [""] : []),
+      `${NUM[from + i] ?? `${from + i + 1}.`} <a href="${link(m.externalId)}">${esc(channelName((locale === "kk" && m.titleKk) || m.title))}</a>`,
+      `<s>${f(m.was)}</s> → <b>${f(m.now)}</b> · ${down ? "🔻" : "🔺"}${change}`,
+    ];
   });
 }
 
 const ddmm = (day: string) => `${day.slice(8, 10)}.${day.slice(5, 7)}`;
 
-function post(p: { locale: Locale; site: string; header: string; saleId: string | null; body: string[]; ask?: boolean }): Post {
+function post(p: { locale: Locale; site: string; header: string; saleId: string | null; body: string[]; items: Line[]; ask?: boolean }): Post {
   const c = copy[p.locale], c2 = copy2[p.locale];
   const link = (path: string) => `${p.site}/${p.locale}${path}?utm_source=tg_channel`;
   const saleName = p.saleId ? c.sales[p.saleId] : undefined;
-  const html = [
-    p.header,
-    ...(saleName ? [`🛍 ${esc(c.sale(saleName))}`] : []),
-    "",
-    ...p.body,
-    "",
-    `<i>${c.note}</i>`,
-    ...(p.ask ? [c2.ask] : []),
-  ].join("\n");
-  return { html, buttons: [{ text: c.all, url: link("/drops") }, { text: c2.track, url: link("") }] };
+  const top = [p.header, ...(saleName ? [`🛍 ${esc(c.sale(saleName))}`] : []), "", ...p.body, ""];
+  const html = [...top, `<i>${c.note}</i>`, ...(p.ask ? [c2.ask] : [])].join("\n");
+  const buttons = [{ text: c.all, url: link("/drops") }, { text: c2.track, url: link("") }];
+  const photos = p.items.every((m) => m.imageUrl) ? p.items.map((m) => m.imageUrl!).slice(0, 10) : [];
+  const caption = photos.length === p.items.length && photos.length
+    ? [...top, `<i>${c.note}</i>`, ...(p.ask ? [c2.ask] : []), "", buttons.map((b) => `<a href="${b.url}">${esc(b.text)}</a>`).join(" · ")].join("\n")
+    : null;
+  return { html, buttons, photos, caption: caption && visibleLength(caption) <= 1024 ? caption : null };
+}
+
+const visibleLength = (html: string) => html.replace(/<[^>]+>/g, "").replace(/&(amp|lt|gt|quot);/g, "_").length;
+
+/** Photos with the list as their caption when possible; the text with buttons otherwise, or when the album fails. */
+export async function sendChannelPost(token: string, chat: string, p: Post): Promise<"album" | "text"> {
+  if (p.caption && p.photos.length) {
+    try {
+      await sendTelegramAlbum(token, chat, p.photos, p.caption);
+      return "album";
+    } catch (e) {
+      // A late answer may have arrived: never risk a second copy.
+      if (e instanceof DeliveryError && /no answer in time/.test(e.message)) throw e;
+      console.error(`channel album failed, sending text: ${e}`);
+    }
+  }
+  await sendTelegram(token, chat, p);
+  return "text";
 }
 
 /** A day with no drop today: the week's drops. */
 export function renderChannelPost(p: { locale: Locale; movers: Line[]; site: string; day: string; saleId: string | null }): Post {
-  return post({ ...p, header: `📉 <b>${copy[p.locale].title}</b> · ${ddmm(p.day)}`, body: lines(p.movers, p.locale, p.site) });
+  return post({ ...p, header: `📉 <b>${copy[p.locale].title}</b> · ${ddmm(p.day)}`, body: lines(p.movers, p.locale, p.site), items: p.movers });
 }
 
 /** Tuesday–Sunday: today's drops, biggest percent first. */
 export function renderDailyPost(p: { locale: Locale; drops: Line[]; site: string; day: string; saleId: string | null }): Post {
-  return post({ ...p, header: `📉 <b>${copy2[p.locale].today}</b> · ${ddmm(p.day)}`, body: lines(p.drops, p.locale, p.site) });
+  return post({ ...p, header: `📉 <b>${copy2[p.locale].today}</b> · ${ddmm(p.day)}`, body: lines(p.drops, p.locale, p.site), items: p.drops });
 }
 
 /** Monday: the week in review. Empty sections are left out; null when there is nothing at all. */
 export function renderWeeklyPost(p: { locale: Locale; pct: Line[]; tenge: Line[]; up: Line[]; site: string; day: string }): Post | null {
   if (!p.pct.length && !p.tenge.length && !p.up.length) return null;
   const c2 = copy2[p.locale];
+  const n1 = p.pct.length, n2 = n1 + p.tenge.length;
   const sections = [
-    p.pct.length ? [`📉 <b>${c2.weekPct}</b>`, ...lines(p.pct, p.locale, p.site)] : [],
-    p.tenge.length ? [`💰 <b>${c2.weekTenge}</b>`, ...lines(p.tenge, p.locale, p.site, true)] : [],
-    p.up.length ? [`📈 <b>${c2.weekUp}</b>`, ...lines(p.up, p.locale, p.site)] : [],
+    p.pct.length ? [`📉 <b>${c2.weekPct}</b>`, "", ...lines(p.pct, p.locale, p.site)] : [],
+    p.tenge.length ? [`💰 <b>${c2.weekTenge}</b>`, "", ...lines(p.tenge, p.locale, p.site, n1, true)] : [],
+    p.up.length ? [`📈 <b>${c2.weekUp}</b>`, "", ...lines(p.up, p.locale, p.site, n2)] : [],
   ].filter((x) => x.length);
   const body = sections.flatMap((x, i) => (i ? ["", ...x] : x));
-  return post({ locale: p.locale, site: p.site, saleId: null, header: `🧾 <b>${c2.week}</b> · ${ddmm(p.day)}`, body, ask: true });
+  return post({ locale: p.locale, site: p.site, saleId: null, header: `🧾 <b>${c2.week}</b> · ${ddmm(p.day)}`, body, items: [...p.pct, ...p.tenge, ...p.up], ask: true });
 }
 
 /**
