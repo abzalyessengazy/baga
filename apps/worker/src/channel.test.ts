@@ -11,7 +11,7 @@ describe("renderChannelPost", () => {
     expect(m.html).toMatch(/<s>239\s990\s₸<\/s> → <b>199\s990\s₸<\/b> · 🔻17%/);
     expect(m.photos).toEqual([]); // no photo: text with buttons
     expect(m.caption).toBeNull();
-    expect(m.buttons[0]).toEqual({ text: "Все изменения цен", url: "https://bagaapp.com/ru/drops?utm_source=tg_channel" });
+    expect(m.buttons[0]).toEqual({ text: "Все изменения цен", url: "https://bagaapp.com/ru/explore?utm_source=tg_channel" });
   });
   it("names a running sale, in Kazakh", () => {
     const m = renderChannelPost({ locale: "kk", movers: [mover], site: "https://bagaapp.com", day: "2026-11-04", saleId: "kaspiJuma202611" });
@@ -27,7 +27,7 @@ describe("daily and weekly channel posts", () => {
     expect(p.html.split("\n")[0]).toBe("📉 <b>Подешевели сегодня</b> · 10.12");
     expect(p.html).toMatch(/1️⃣ <a [^>]+>111111<\/a>\n<s>100\s000\s₸<\/s> → <b>90\s000\s₸<\/b> · 🔻10%/);
     expect(p.photos).toEqual(["https://img.example/111111.jpg"]);
-    expect(p.caption).toContain('<a href="https://bagaapp.com/ru/drops?utm_source=tg_channel">Все изменения цен</a>');
+    expect(p.caption).toContain('<a href="https://bagaapp.com/ru/explore?utm_source=tg_channel">Все изменения цен</a>');
     expect(p.html).not.toMatch(/Проверили/);
     expect(p.html.split("\n")[1]).toMatch(/^💡 Главное: 111111 — на 10\s000\s₸ дешевле, чем вчера$/);
   });

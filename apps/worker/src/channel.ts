@@ -123,7 +123,7 @@ function post(p: { locale: Locale; site: string; header: string; main: string | 
   const top = [p.header, ...(p.main ? [esc(p.main)] : []), ...(saleName ? [`🛍 ${esc(c.sale(saleName))}`] : []), "", ...p.body, ""];
   const note = p.note ?? c.note;
   const html = [...top, `<i>${note}</i>`, ...(p.ask ? [c2.ask] : [])].join("\n");
-  const buttons = [{ text: c.all, url: link("/drops") }, { text: c2.track, url: link("") }];
+  const buttons = [{ text: c.all, url: link("/explore") }, { text: c2.track, url: link("") }];
   const photos = p.items.every((m) => m.imageUrl) ? p.items.map((m) => m.imageUrl!).slice(0, 10) : [];
   const caption = photos.length === p.items.length && photos.length
     ? [...top, `<i>${note}</i>`, ...(p.ask ? [c2.ask] : []), "", buttons.map((b) => `<a href="${b.url}">${esc(b.text)}</a>`).join(" · ")].join("\n")
