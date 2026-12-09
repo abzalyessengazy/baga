@@ -11,7 +11,11 @@ export const env = {
   vapidPrivateKey: () => process.env.VAPID_PRIVATE_KEY?.trim() || null,
   telegramBotToken: () => process.env.TELEGRAM_BOT_TOKEN?.trim() || null,
   /** Public channel for the daily drops post (@name or -100… id; the bot must be its admin). Unset: no post. */
-  telegramChannel: () => process.env.TELEGRAM_CHANNEL?.trim() || null,
+  // "@bagaappcom", "bagaappcom", "t.me/bagaappcom" or a numeric -100… id: Telegram wants "@name" or the id (9 Dec 2026).
+  telegramChannel: () => {
+    const v = process.env.TELEGRAM_CHANNEL?.trim().replace(/^(https?:\/\/)?t\.me\//i, "");
+    return !v ? null : /^-?\d+$/.test(v) || v.startsWith("@") ? v : `@${v}`;
+  },
   telegramChannelLocale: (): "ru" | "kk" => (process.env.TELEGRAM_CHANNEL_LOCALE === "kk" ? "kk" : "ru"),
   emailFrom: () => process.env.EMAIL_FROM?.trim() || "BAGA <alerts@bagaapp.com>",
   /** The 3-day note and one-off messages: a separate address from the alerts (newsSender in email.ts). */

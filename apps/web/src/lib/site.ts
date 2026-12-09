@@ -19,3 +19,6 @@ export function siteUrl(env: Record<string, string | undefined> = process.env): 
 
 /** Shown in the footer and on the legal pages: the project's own address (the owner, 22 Nov 2026; was their personal one). */
 export const SUPPORT_EMAIL = "hello@bagaapp.com";
+
+/** BAĞA's public Telegram channel (the owner, 9 Dec 2026): the week's best drops and a discussion group under each post. */
+export const TELEGRAM_CHANNEL_URL = "https://t.me/bagaappcom";
