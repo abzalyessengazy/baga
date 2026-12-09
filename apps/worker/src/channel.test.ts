@@ -11,6 +11,7 @@ describe("renderChannelPost", () => {
     expect(m.html).toContain("&lt;55\"&gt;");
     expect(m.html).toMatch(/<s>239\s990\s₸<\/s> → <b>199\s990\s₸<\/b> · −17%/);
     expect(m.buttons).toEqual([{ text: "Все изменения цен", url: "https://bagaapp.com/ru/drops?utm_source=tg_channel" }]);
+    expect(m.previewUrl).toBe("https://bagaapp.com/ru/p/123456?utm_source=tg_channel");
   });
   it("names a running sale, in Kazakh", () => {
     const m = renderChannelPost({ locale: "kk", movers: [mover], site: "https://bagaapp.com", day: "2026-11-04", saleId: "kaspiJuma202611" });

@@ -201,13 +201,16 @@ const sentMaybe = (what: string, e: unknown): never => {
   throw e;
 };
 
-export async function sendTelegram(token: string, chatId: string, msg: { html: string; buttons: TelegramButton[]; previewUrl?: string | null }): Promise<number> {
+/** `previewLarge`: the link's preview (our product card: price, verdict, price history) big and above the text (the channel posts, 9 Dec 2026). */
+export async function sendTelegram(token: string, chatId: string, msg: { html: string; buttons: TelegramButton[]; previewUrl?: string | null; previewLarge?: boolean }): Promise<number> {
   const res = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       chat_id: chatId, text: msg.html, parse_mode: "HTML",
-      link_preview_options: msg.previewUrl ? { url: msg.previewUrl, prefer_small_media: true, show_above_text: false } : { is_disabled: true },
+      link_preview_options: msg.previewUrl
+        ? msg.previewLarge ? { url: msg.previewUrl, prefer_large_media: true, show_above_text: true } : { url: msg.previewUrl, prefer_small_media: true, show_above_text: false }
+        : { is_disabled: true },
       reply_markup: { inline_keyboard: msg.buttons.map((b) => [b]) },
     }),
     signal: AbortSignal.timeout(10_000),

@@ -27,7 +27,11 @@ const copy = {
 
 const esc = (s: string) => s.replace(/[&<>]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[ch]!);
 
-export function renderChannelPost(p: { locale: Locale; movers: Mover[]; site: string; day: string; saleId: string | null }): { html: string; buttons: TelegramButton[] } {
+type Post = { html: string; buttons: TelegramButton[]; previewUrl: string | null; previewLarge: true };
+/** The first product's page: Telegram shows its link card (price, verdict, price history; opengraph-image.tsx) above the post. */
+const preview = (ms: { externalId: string }[], locale: Locale, site: string) => (ms[0] ? `${site}/${locale}/p/${ms[0].externalId}?utm_source=tg_channel` : null);
+
+export function renderChannelPost(p: { locale: Locale; movers: Mover[]; site: string; day: string; saleId: string | null }): Post {
   const c = copy[p.locale];
   const f = (n: number) => formatTenge(n, p.locale);
   const link = (path: string) => `${p.site}/${p.locale}${path}?utm_source=tg_channel`;
@@ -44,7 +48,7 @@ export function renderChannelPost(p: { locale: Locale; movers: Mover[]; site: st
     ]),
     `<i>${c.note}</i>`,
   ].join("\n");
-  return { html, buttons: [{ text: c.all, url: link("/drops") }] };
+  return { html, buttons: [{ text: c.all, url: link("/drops") }], previewUrl: preview(p.movers, p.locale, p.site), previewLarge: true };
 }
 
 /**
@@ -93,7 +97,7 @@ function lines(ms: Line[], locale: Locale, site: string, tenge = false): string[
 const ddmm = (day: string) => `${day.slice(8, 10)}.${day.slice(5, 7)}`;
 
 /** Tuesday–Sunday: today's drops, biggest percent first. */
-export function renderDailyPost(p: { locale: Locale; drops: Line[]; checked: number; dropCount: number; site: string; day: string; saleId: string | null }): { html: string; buttons: TelegramButton[] } {
+export function renderDailyPost(p: { locale: Locale; drops: Line[]; checked: number; dropCount: number; site: string; day: string; saleId: string | null }): Post {
   const c = copy[p.locale], c2 = copy2[p.locale];
   const link = (path: string) => `${p.site}/${p.locale}${path}?utm_source=tg_channel`;
   const saleName = p.saleId ? c.sales[p.saleId] : undefined;
@@ -105,11 +109,11 @@ export function renderDailyPost(p: { locale: Locale; drops: Line[]; checked: num
     ...lines(p.drops, p.locale, p.site),
     `<i>${c.note}</i>`,
   ].join("\n");
-  return { html, buttons: [{ text: c.all, url: link("/drops") }, { text: c2.track, url: link("") }] };
+  return { html, buttons: [{ text: c.all, url: link("/drops") }, { text: c2.track, url: link("") }], previewUrl: preview(p.drops, p.locale, p.site), previewLarge: true };
 }
 
 /** Monday: the week in review. Empty sections are left out; null when there is nothing at all. */
-export function renderWeeklyPost(p: { locale: Locale; pct: Line[]; tenge: Line[]; up: Line[]; site: string; day: string }): { html: string; buttons: TelegramButton[] } | null {
+export function renderWeeklyPost(p: { locale: Locale; pct: Line[]; tenge: Line[]; up: Line[]; site: string; day: string }): Post | null {
   if (!p.pct.length && !p.tenge.length && !p.up.length) return null;
   const c = copy[p.locale], c2 = copy2[p.locale];
   const link = (path: string) => `${p.site}/${p.locale}${path}?utm_source=tg_channel`;
@@ -124,7 +128,7 @@ export function renderWeeklyPost(p: { locale: Locale; pct: Line[]; tenge: Line[]
     "",
     c2.ask,
   ].join("\n");
-  return { html, buttons: [{ text: c.all, url: link("/drops") }, { text: c2.track, url: link("") }] };
+  return { html, buttons: [{ text: c.all, url: link("/drops") }, { text: c2.track, url: link("") }], previewUrl: preview([...p.pct, ...p.tenge, ...p.up], p.locale, p.site), previewLarge: true };
 }
 
 /**
