@@ -37,9 +37,9 @@ export type Post = { html: string; buttons: TelegramButton[]; photos: string[]; 
 
 /**
  * Daily and weekly posts (the owner, 9 Dec 2026: «set up daily and weekly posts to automatically publish»; short, with
- * icons, no counts, no link preview). Tuesday to Sunday: today's drops by our own checks that are also drops against
+ * icons, no counts, no link preview). Tuesday, Wednesday and Friday to Sunday: today's drops by our own checks that are also drops against
  * a week ago (a one-day spike that came back is not a drop); on a day with none, the week's drops. Monday: the week in
- * review. One line per product: the change, the name, today's lowest price. Observed prices only; never a forecast.
+ * review; Thursday: what is cheaper at other stores than on Kaspi. One line per product: the change, the name, today's lowest price. Observed prices only; never a forecast.
  */
 export { CHANNEL } from "@baga/db";
 
@@ -47,8 +47,6 @@ const copy2 = {
   ru: {
     today: "Подешевели сегодня",
     week: "Итоги недели",
-    weekPct: "Подешевели сильнее всего",
-    weekTenge: "Больше всего в тенге",
     weekUp: "Подорожали",
     track: "Следить за своей ценой",
     ask: "💬 Что выбираете? Пишите в комментариях",
@@ -58,13 +56,12 @@ const copy2 = {
     mainDay: (name: string, diff: string) => `💡 Главное: ${name} — на ${diff} дешевле, чем вчера`,
     mainWeekTenge: (name: string, diff: string) => `💡 Главное: ${name} — на ${diff} дешевле, чем неделю назад`,
     mainHalf: (name: string, now: string) => `💡 Главное: ${name} — вдвое дешевле, чем неделю назад: ${now}`,
+    mainStore: (name: string, store: string, diff: string) => `💡 Главное: ${name} в ${store} — на ${diff} дешевле, чем на Kaspi`,
     mainPct: (name: string, pct: number) => `💡 Главное: ${name} — на ${pct}% дешевле, чем неделю назад`,
   },
   kk: {
     today: "Бүгін арзандағандар",
     week: "Апта қорытындысы",
-    weekPct: "Ең көп арзандағандар",
-    weekTenge: "Теңгемен ең көп",
     weekUp: "Қымбаттағандар",
     track: "Өз бағаңызды бақылау",
     ask: "💬 Не таңдап жүрсіз? Пікірлерде жазыңыз",
@@ -74,6 +71,7 @@ const copy2 = {
     mainDay: (name: string, diff: string) => `💡 Басты жаңалық: ${name} — кешегіден ${diff} арзан`,
     mainWeekTenge: (name: string, diff: string) => `💡 Басты жаңалық: ${name} — бір апта бұрынғыдан ${diff} арзан`,
     mainHalf: (name: string, now: string) => `💡 Басты жаңалық: ${name} — бір апта бұрынғыдан екі есе арзан: ${now}`,
+    mainStore: (name: string, store: string, diff: string) => `💡 Басты жаңалық: ${name} ${store}-да Kaspi-ден ${diff} арзан`,
     mainPct: (name: string, pct: number) => `💡 Басты жаңалық: ${name} — бір апта бұрынғыдан ${pct}% арзан`,
   },
 } as const;
@@ -160,73 +158,53 @@ export function renderDailyPost(p: { locale: Locale; drops: Line[]; site: string
   return post({ ...p, header: `📉 <b>${copy2[p.locale].today}</b> · ${ddmm(p.day)}`, main: mainBySaving(p.drops, p.locale, false), body: lines(p.drops, p.locale, p.site), items: p.drops });
 }
 
-/** Monday: the week in review. Empty sections are left out; null when there is nothing at all. */
-/** The weekly post's stores, in this order (the owner, 9 Dec 2026). */
-const STORE_ORDER = ["halyk", "sulpak", "technodom"];
-
-/** «🏪 Дешевле, чем на Kaspi»: per store, its name and the latest check day, then each product: Kaspi's price → the store's. */
-function storeLines(rows: CheaperThere[], locale: Locale, site: string): string[] {
-  const c2 = copy2[locale], f = (n: number) => formatTenge(n, locale);
-  const link = (id: string) => `${site}/${locale}/p/${id}?utm_source=tg_channel`;
-  const day = (d: Date) => new Intl.DateTimeFormat("ru-RU", { day: "2-digit", month: "2-digit", timeZone: "Asia/Almaty" }).format(d);
-  const stores = [...new Set(rows.map((r) => r.store))].sort((a, b) => (STORE_ORDER.indexOf(a) + 99) % 99 - (STORE_ORDER.indexOf(b) + 99) % 99);
-  if (!stores.length) return [];
-  return [`🏪 <b>${c2.stores}</b>`, ...stores.flatMap((st) => {
-    const rs = rows.filter((r) => r.store === st);
-    const oldest = rs.reduce((a, r) => (r.observedAt < a ? r.observedAt : a), rs[0]!.observedAt);
-    return ["", `<b>${esc(rs[0]!.storeName)}</b> · ${c2.storeChecked(day(oldest))}`, ...rs.flatMap((r) => [
-      `• <a href="${link(r.externalId)}">${esc(channelName((locale === "kk" && r.titleKk) || r.title))}</a>`,
-      `Kaspi ${f(r.kaspiPrice)} → <b>${f(r.storePrice)}</b> · 🔻${Math.abs(r.pct)}%`,
-    ])];
-  })];
+/**
+ * Monday: «🧾 Итоги недели» in the daily post's look (the owner, 9 Dec 2026: the tables were «really hard to read»):
+ * the week's top drops with photos, and the rises in one line. Null when nothing moved.
+ */
+export function renderWeeklyPost(p: { locale: Locale; pct: Line[]; up: Line[]; site: string; day: string }): Post | null {
+  if (!p.pct.length) return null;
+  const c2 = copy2[p.locale], f = (n: number) => formatTenge(n, p.locale);
+  const top = p.pct[0]!;
+  const main = top.pct <= -50 ? c2.mainHalf(nameOf(top, p.locale), f(top.now)) : c2.mainPct(nameOf(top, p.locale), Math.abs(top.pct));
+  const up = p.up.length ? ["", `📈 ${c2.weekUp}: ${p.up.map((m) => `<a href="${p.site}/${p.locale}/p/${m.externalId}?utm_source=tg_channel">${esc(nameOf(m, p.locale))}</a> +${Math.abs(m.pct)}%`).join(", ")}`] : [];
+  return post({ locale: p.locale, site: p.site, saleId: null, header: `🧾 <b>${c2.week}</b> · ${ddmm(p.day)}`, main, body: [...lines(p.pct, p.locale, p.site), ...up], items: p.pct, ask: true });
 }
 
-export function renderWeeklyPost(p: { locale: Locale; pct: Line[]; tenge: Line[]; up: Line[]; stores?: CheaperThere[]; site: string; day: string }): Post | null {
-  const stores = storeLines(p.stores ?? [], p.locale, p.site);
-  if (!p.pct.length && !p.tenge.length && !p.up.length && !stores.length) return null;
-  const c2 = copy2[p.locale];
-  const n1 = p.pct.length, n2 = n1 + p.tenge.length;
-  const sections = [
-    p.pct.length ? [`📉 <b>${c2.weekPct}</b>`, "", ...lines(p.pct, p.locale, p.site)] : [],
-    p.tenge.length ? [`💰 <b>${c2.weekTenge}</b>`, "", ...lines(p.tenge, p.locale, p.site, n1, true)] : [],
-    p.up.length ? [`📈 <b>${c2.weekUp}</b>`, "", ...lines(p.up, p.locale, p.site, n2)] : [],
-    stores,
-  ].filter((x) => x.length);
-  const body = sections.flatMap((x, i) => (i ? ["", ...x] : x));
-  const top = p.pct[0];
-  const main = top ? (top.pct <= -50 ? c2.mainHalf(nameOf(top, p.locale), formatTenge(top.now, p.locale)) : c2.mainPct(nameOf(top, p.locale), Math.abs(top.pct))) : mainBySaving(p.tenge, p.locale, true);
-  return post({ locale: p.locale, site: p.site, saleId: null, header: `🧾 <b>${c2.week}</b> · ${ddmm(p.day)}`, main, body, items: [...p.pct, ...p.tenge, ...p.up], ask: true, note: stores.length ? c2.storeNote : undefined });
+/** The stores, in this order, each with its colour mark (the owner, 9 Dec 2026). */
+const STORES: Record<string, { order: number; mark: string }> = { halyk: { order: 0, mark: "🟢" }, sulpak: { order: 1, mark: "🔴" }, technodom: { order: 2, mark: "🟠" } };
+
+/**
+ * Thursday: «🏪 Дешевле, чем на Kaspi» (the owner, 9 Dec 2026): per store (Halyk Market, Sulpak, Technodom) up to
+ * CHANNEL.storesPer products that are cheaper there than on Kaspi now, the store's check day, photos on top. Exact
+ * matches only, both prices observed (cheaperThanKaspi). Null when there is none.
+ */
+export function renderStoresPost(p: { locale: Locale; rows: CheaperThere[]; site: string; day: string }): Post | null {
+  if (!p.rows.length) return null;
+  const c2 = copy2[p.locale], f = (n: number) => formatTenge(n, p.locale);
+  const link = (id: string) => `${p.site}/${p.locale}/p/${id}?utm_source=tg_channel`;
+  const day = (d: Date) => new Intl.DateTimeFormat("ru-RU", { day: "2-digit", month: "2-digit", timeZone: "Asia/Almaty" }).format(d);
+  const stores = [...new Set(p.rows.map((r) => r.store))].sort((a, b) => (STORES[a]?.order ?? 9) - (STORES[b]?.order ?? 9));
+  const ordered = stores.flatMap((st) => p.rows.filter((r) => r.store === st));
+  let n = 0;
+  const body = stores.flatMap((st, si) => {
+    const rs = ordered.filter((r) => r.store === st);
+    const oldest = rs.reduce((a, r) => (r.observedAt < a ? r.observedAt : a), rs[0]!.observedAt);
+    return [...(si ? [""] : []), `${STORES[st]?.mark ?? "🏪"} <b>${esc(rs[0]!.storeName)}</b> · ${c2.storeChecked(day(oldest))}`, ...rs.flatMap((r) => [
+      `${NUM[n++] ?? "•"} <a href="${link(r.externalId)}">${esc(channelName((p.locale === "kk" && r.titleKk) || r.title))}</a>`,
+      `Kaspi ${f(r.kaspiPrice)} → <b>${f(r.storePrice)}</b> · 🔻${Math.abs(r.pct)}%`,
+    ])];
+  });
+  const best = [...p.rows].sort((a, b) => (b.kaspiPrice - b.storePrice) - (a.kaspiPrice - a.storePrice))[0]!;
+  const main = c2.mainStore(channelName((p.locale === "kk" && best.titleKk) || best.title), best.storeName, f(best.kaspiPrice - best.storePrice));
+  const items = ordered.map((r) => ({ externalId: r.externalId, title: r.title, titleKk: r.titleKk, imageUrl: r.imageUrl, was: r.kaspiPrice, now: r.storePrice, pct: r.pct }));
+  return post({ locale: p.locale, site: p.site, saleId: null, header: `🏪 <b>${c2.stores}</b> · ${ddmm(p.day)}`, main, body, items, ask: true, note: c2.storeNote });
 }
 
 export { pickForChannel } from "@baga/db";
 
+const weekday = (day: string) => new Date(`${day}T12:00:00Z`).getUTCDay();
 /** Monday in Almaty: the weekly post's day. */
-export const isWeeklyDay = (day: string) => new Date(`${day}T12:00:00Z`).getUTCDay() === 1;
-
-/**
- * Monday as one picture (the owner, 9 Dec 2026: the text tables were «really hard to read»): the site draws the week's
- * tables (/api/week-card, the same selection), Telegram fetches it; the caption is the header, «💡 Главное» and the
- * question, with the two buttons. When the picture cannot be sent, the full text post instead.
- */
-export function weeklyCard(full: Post, site: string, locale: Locale, day: string): { photo: string; caption: string; buttons: TelegramButton[] } {
-  const lines = full.html.split("\n");
-  const caption = [lines[0]!, ...(lines[1]?.startsWith("💡") ? [lines[1]] : []), "", copy2[locale].ask].join("\n");
-  return { photo: `${site}/api/week-card?l=${locale}&d=${day}`, caption, buttons: full.buttons };
-}
-
-export async function sendWeeklyCard(token: string, chat: string, card: { photo: string; caption: string; buttons: TelegramButton[] }, full: Post): Promise<"card" | "album" | "text"> {
-  const res = await fetch(`https://api.telegram.org/bot${token}/sendPhoto`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ chat_id: chat, photo: card.photo, caption: card.caption, parse_mode: "HTML", reply_markup: { inline_keyboard: card.buttons.map((b) => [b]) } }),
-    signal: AbortSignal.timeout(60_000),
-  }).catch((e: Error) => {
-    // No answer in time: the picture may have arrived, so no second copy.
-    if (e.name === "TimeoutError" || e.name === "AbortError") throw new DeliveryError("telegram weekly card: no answer in time", true);
-    return null;
-  });
-  const body = (await res?.json().catch(() => ({}))) as { ok?: boolean; description?: string } | undefined;
-  if (res?.ok && body?.ok) return "card";
-  console.error(`weekly card failed (${res?.status} ${body?.description ?? ""}), sending the text post`);
-  return sendChannelPost(token, chat, full);
-}
+export const isWeeklyDay = (day: string) => weekday(day) === 1;
+/** Thursday in Almaty: the stores post's day. */
+export const isStoresDay = (day: string) => weekday(day) === 4;

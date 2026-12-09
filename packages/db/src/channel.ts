@@ -4,10 +4,9 @@ import { weekMovers, type Mover } from "./movers";
 import { cheaperThanKaspi, type CheaperThere } from "./stores";
 
 /**
- * What BAĞA's Telegram channel posts (the owner, 9 Dec 2026), shared by the worker (the post) and the site (the weekly
- * post's table picture, /api/week-card), so the two always show the same products.
+ * What BAĞA's Telegram channel posts (the owner, 9 Dec 2026): the selections behind the daily, Monday and Thursday posts.
  */
-export const CHANNEL = { minPct: 5, daily: 5, weekly: 3, weeklyTenge: 2, weeklyUp: 2, storesPer: 3 } as const;
+export const CHANNEL = { minPct: 5, daily: 5, weekly: 5, weeklyUp: 2, storesPer: 2 } as const;
 
 type Pickable = { externalId: string; title: string; now: number };
 /**
@@ -27,13 +26,16 @@ export function pickForChannel<T extends Pickable>(ms: T[], n: number, skip: Set
   return out;
 }
 
-export interface WeeklyChannel { pct: Mover[]; tenge: Mover[]; up: Mover[]; stores: CheaperThere[] }
+export interface WeeklyChannel { pct: Mover[]; up: Mover[] }
 
-/** Monday's post: the week's biggest drops in percent and in tenge, rises, and what is cheaper at other stores than on Kaspi. */
+/** Monday's post: the week's biggest drops in percent, and what went up. */
 export async function weeklyChannelData(sql: postgres.Sql): Promise<WeeklyChannel> {
   const pct = pickForChannel(await weekMovers(sql, "down", 500, CHANNEL.minPct), CHANNEL.weekly);
-  const tenge = pickForChannel(await weekMovers(sql, "down", 30, CHANNEL.minPct, "tenge"), CHANNEL.weeklyTenge, new Set(pct.map((m) => m.externalId)));
   const up = pickForChannel(await weekMovers(sql, "up", 30, CHANNEL.minPct), CHANNEL.weeklyUp);
-  const stores = await cheaperThanKaspi(sql, CHANNEL.storesPer).catch(() => []);
-  return { pct, tenge, up, stores };
+  return { pct, up };
+}
+
+/** Thursday's post: per store, what is cheaper there than on Kaspi now. */
+export async function storesChannelData(sql: postgres.Sql): Promise<CheaperThere[]> {
+  return cheaperThanKaspi(sql, CHANNEL.storesPer);
 }

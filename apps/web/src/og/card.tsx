@@ -21,7 +21,7 @@ const dir = () => join(process.cwd(), "src", "og", "fonts");
  * page's metadata to the browser, outside the request scope getTranslations needs, and that error stopped every
  * product page's scripts (12 Nov 2026).
  */
-export function ogMessages(locale: string, namespace: "og" | "verdict" | "dates" | "weekCard") {
+export function ogMessages(locale: string, namespace: "og" | "verdict" | "dates") {
   const L = locale === "kk" ? "kk" : "ru";
   return createTranslator({ locale: L, messages: L === "kk" ? kk : ru, namespace });
 }

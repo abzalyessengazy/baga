@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { renderChannelPost, renderDailyPost, renderWeeklyPost, isWeeklyDay, pickForChannel, channelName } from "./channel";
+import { renderChannelPost, renderDailyPost, renderWeeklyPost, renderStoresPost, isWeeklyDay, isStoresDay, pickForChannel, channelName } from "./channel";
 
 const mover = { externalId: "123456", title: "Телевизор Samsung <55\">", titleKk: null, imageUrl: null, now: 199_990, was: 239_990, pct: -17, offerCount: 9, checkedAt: new Date("2026-11-04T04:30:00Z"), current: 199_990 };
 
@@ -31,16 +31,15 @@ describe("daily and weekly channel posts", () => {
     expect(p.html).not.toMatch(/Проверили/);
     expect(p.html.split("\n")[1]).toMatch(/^💡 Главное: 111111 — на 10\s000\s₸ дешевле, чем вчера$/);
   });
-  it("weekly: sections, tenge in tenge, rises up, empty ones left out", () => {
-    const p = renderWeeklyPost({ locale: "ru", pct: [m("1", 100_000, 80_000)], tenge: [m("2", 900_000, 850_000)], up: [m("3", 50_000, 60_000)], site: "https://bagaapp.com", day: "2026-12-14" })!;
+  it("weekly: the week's drops like the daily post, rises in one line", () => {
+    const p = renderWeeklyPost({ locale: "ru", pct: [m("1", 100_000, 80_000), m("2", 900_000, 850_000)], up: [m("3", 50_000, 60_000)], site: "https://bagaapp.com", day: "2026-12-14" })!;
     expect(p.html).toContain("🧾 <b>Итоги недели</b> · 14.12");
-    expect(p.html).toMatch(/2️⃣ <a[^\n]+\n[^\n]+· 🔻50\s000\s₸/);
-    expect(p.html).toMatch(/3️⃣ <a[^\n]+\n[^\n]+· 🔺20%/);
-    expect(p.photos).toHaveLength(3);
     expect(p.html).toContain("💡 Главное: 1 — на 20% дешевле, чем неделю назад");
-    expect(renderWeeklyPost({ locale: "ru", pct: [m("9", 200_000, 98_000)], tenge: [], up: [], site: "x", day: "2026-12-14" })!.html).toMatch(/💡 Главное: 9 — вдвое дешевле, чем неделю назад: 98\s000\s₸/);
-    expect(renderWeeklyPost({ locale: "ru", pct: [m("1", 100_000, 80_000)], tenge: [], up: [], site: "x", day: "2026-12-14" })!.html).not.toContain("Подорожали");
-    expect(renderWeeklyPost({ locale: "kk", pct: [], tenge: [], up: [], site: "x", day: "2026-12-14" })).toBeNull();
+    expect(p.html).toMatch(/2️⃣ <a[^\n]+\n<s>900\s000\s₸<\/s> → <b>850\s000\s₸<\/b> · 🔻6%/);
+    expect(p.html).toMatch(/📈 Подорожали: <a [^>]+>3<\/a> \+20%/);
+    expect(p.photos).toHaveLength(2);
+    expect(renderWeeklyPost({ locale: "ru", pct: [m("9", 200_000, 98_000)], up: [], site: "x", day: "2026-12-14" })!.html).toMatch(/💡 Главное: 9 — вдвое дешевле, чем неделю назад: 98\s000\s₸/);
+    expect(renderWeeklyPost({ locale: "kk", pct: [], up: [], site: "x", day: "2026-12-14" })).toBeNull();
   });
   it("names fit a line", () => {
     expect(channelName("Ноутбук ASUS TUF Gaming 16 16\" / Intel Core i5-14450HX / 16 Гб")).not.toContain("Intel");
@@ -63,14 +62,20 @@ describe("pickForChannel", () => {
   });
 });
 
-describe("weekly post: cheaper than Kaspi, per store", () => {
-  const r = (store: string, storeName: string, id: string, kaspi: number, there: number) => ({ store, storeName, externalId: id, title: `Товар ${id}`, titleKk: null, storePrice: there, kaspiPrice: kaspi, pct: Math.round(((there - kaspi) / kaspi) * 100), observedAt: new Date("2026-12-13T05:00:00Z") });
-  it("Halyk, then Sulpak, then Technodom, each with its check day", () => {
-    const p = renderWeeklyPost({ locale: "ru", pct: [], tenge: [], up: [], stores: [r("technodom", "Technodom", "3", 100_000, 90_000), r("halyk", "Halyk Market", "1", 200_000, 150_000)], site: "https://bagaapp.com", day: "2026-12-14" })!;
-    expect(p.html).toContain("🏪 <b>Дешевле, чем на Kaspi</b>");
-    expect(p.html.indexOf("Halyk Market")).toBeLessThan(p.html.indexOf("Technodom"));
-    expect(p.html).toContain("<b>Halyk Market</b> · проверено 13.12");
-    expect(p.html).toMatch(/Kaspi 200\s000\s₸ → <b>150\s000\s₸<\/b> · 🔻25%/);
-    expect(p.html).toContain("Цены Kaspi и магазинов по нашим проверкам");
+describe("Thursday post: cheaper than Kaspi, per store", () => {
+  const r = (store: string, storeName: string, id: string, kaspi: number, there: number) => ({ store, storeName, externalId: id, title: `Товар ${id}`, titleKk: null, imageUrl: `https://img/${id}.jpg`, storePrice: there, kaspiPrice: kaspi, pct: Math.round(((there - kaspi) / kaspi) * 100), observedAt: new Date("2026-12-10T05:00:00Z") });
+  it("Halyk, Sulpak, Technodom in that order, numbered across, with the check day and the biggest saving on top", () => {
+    const p = renderStoresPost({ locale: "ru", rows: [r("technodom", "Technodom", "3", 100_000, 90_000), r("halyk", "Halyk Market", "1", 200_000, 150_000)], site: "https://bagaapp.com", day: "2026-12-17" })!;
+    expect(p.html.split("\n")[0]).toBe("🏪 <b>Дешевле, чем на Kaspi</b> · 17.12");
+    expect(p.html).toMatch(/💡 Главное: 1 в Halyk Market — на 50\s000\s₸ дешевле, чем на Kaspi/);
+    expect(p.html.indexOf("🟢 <b>Halyk Market</b> · проверено 10.12")).toBeLessThan(p.html.indexOf("🟠 <b>Technodom</b>"));
+    expect(p.html).toMatch(/1️⃣ <a[^\n]+>1<\/a>\nKaspi 200\s000\s₸ → <b>150\s000\s₸<\/b> · 🔻25%/);
+    expect(p.html).toMatch(/2️⃣ <a[^\n]+>3<\/a>/);
+    expect(p.photos).toEqual(["https://img/1.jpg", "https://img/3.jpg"]);
+    expect(renderStoresPost({ locale: "ru", rows: [], site: "x", day: "2026-12-17" })).toBeNull();
+  });
+  it("Thursday is the stores day", () => {
+    expect(isStoresDay("2026-12-17")).toBe(true);
+    expect(isStoresDay("2026-12-14")).toBe(false);
   });
 });
