@@ -9,7 +9,12 @@
  * first (the owner, 16 Nov: «Находка дня» felt stale: a drop stays a week's drop for 7 days, so the same five products
  * only changed order); the rotation of the older ones follows.
  */
-export const PICK = { minPct: 10, minPrice: 5_000, rotate: 5, recentDays: 2 } as const;
+/**
+ * `show` finds a day, looked for among the week's best `candidates` drops (the owner, 9 Dec 2026: the slider went
+ * 6 → 4 → 2 as the checks after the order — a seller check, «Хорошая цена» — left fewer of only 12 candidates); the
+ * older drops rotate as a whole (`rotate`), so each day starts somewhere else.
+ */
+export const PICK = { minPct: 10, minPrice: 5_000, rotate: 40, recentDays: 2, show: 6, candidates: 80 } as const;
 
 export interface PickCandidate { externalId: string; now: number; pct: number; since?: string | null }
 

@@ -1,8 +1,9 @@
 import type postgres from "postgres";
-import { computeVerdict, liveShiftDay, MAX_DROP_PCT, MOVE_MIN_PCT, pickOrder, priceNote, sellerLabel, KASPI_VISIT_WINDOW_UTC, SELLER_RULES, type PriceNote, type SellerLabel } from "@baga/core";
+import { computeVerdict, liveShiftDay, MAX_DROP_PCT, MOVE_MIN_PCT, PICK, pickOrder, priceNote, sellerLabel, KASPI_VISIT_WINDOW_UTC, SELLER_RULES, type PriceNote, type SellerLabel } from "@baga/core";
 import { getDailyLows } from "./queries";
 import { caughtSavings, storeCaught } from "./savings";
 import { dayMoves, PLAUSIBLE_RATIO, stillMoving, weekMovers, type Mover } from "./movers";
+import { CHANNEL } from "./channel";
 
 /** One product where sellers ask very different prices right now (offers of its latest check). */
 export interface MarketSpread { externalId: string; title: string; titleKk: string | null; imageUrl: string | null; lo: number; hi: number; sellers: number }
@@ -62,7 +63,7 @@ export interface Market {
   /** Biggest drops against the previous 7 days (the same rule as /drops). */
   deals: Mover[];
   pick: MarketPick | null;
-  /** Up to PICK.rotate finds, today's turn first (`pick` is the first). */
+  /** Up to PICK.show finds, today's turn first (`pick` is the first). */
   picks: MarketPick[];
   /**
    * Shop evidence (DECISIONS.md, 2026-11-05 "Shop evidence, not verdicts"): the shops in current offers by the
@@ -204,7 +205,8 @@ export async function getMarket(sql: postgres.Sql, now = new Date()): Promise<Ma
     where n.status = 'sent' and n.type in ('first_price', 'target_reached')
       and not exists (select 1 from watchers w where w.id = t.watcher_id and w.internal)`;
   const deals = await weekMovers(sql, "down", c.deals);
-  const picks = await picksOfDay(sql, moves, deals);
+  // The finds look much further down the week's drops than the deals list shows (PICK.candidates).
+  const picks = await picksOfDay(sql, moves, await weekMovers(sql, "down", PICK.candidates));
   const pick = picks[0] ?? null;
   const down = moves.down.length, up = moves.up.length;
   return {
@@ -229,21 +231,39 @@ async function picksOfDay(sql: postgres.Sql, moves: Awaited<ReturnType<typeof da
   const shown = moves.down.filter(stillMoving).slice(0, DAY_ROWS_SHOWN).map((m) => m.externalId);
   const out: MarketPick[] = [];
   // Drops since yesterday (the whole day list): the freshest week's drops lead.
-  for (const m of pickOrder(deals, moves.day, shown, moves.down.filter(stillMoving).map((m) => m.externalId))) {
+  // Variety (as the channel, 9 Dec 2026): one find a category, a second only for a drop of 30% or more.
+  const cats = new Map<string, number>();
+  const order = pickOrder(deals, moves.day, shown, moves.down.filter(stillMoving).map((m) => m.externalId));
+  /** A find's note, or null when it is not one: its cheapest offer needs a seller check, or its page does not say «Хорошая цена». */
+  const check = async (m: Mover): Promise<{ ok: boolean; note: PriceNote | null }> => {
     const [o] = await sql<{ prices: number[]; rating: number | null; reviews: number | null }[]>`
       select array_agg(o.price order by o.price, se.id) as prices,
              (array_agg(se.rating order by o.price, se.id))[1] as rating, (array_agg(se.reviews order by o.price, se.id))[1] as reviews
       from offers_current o join sellers se on se.id = o.seller_id join products p on p.id = o.product_id
       where p.external_id = ${m.externalId}`;
     const note = o?.prices?.length ? priceNote(o.prices[0]!, o.prices.slice(1), o.rating, o.reviews) : null;
-    if (note?.kind === "check") continue;
+    if (note?.kind === "check") return { ok: false, note };
     // A find only where its own page says «Хорошая цена» (the owner, 24 Nov 2026; was: not «Дороже обычного», 12 Nov):
     // a 30% drop to 69 990 ₸ after a 57 990 ₸ day was a find under «Обычная цена». Same daily lows and current price as
     // the product page's verdict.
     const [p] = await sql<{ id: number }[]>`select id from products where external_id = ${m.externalId}`;
-    if (!p || computeVerdict(await getDailyLows(sql, p.id), m.now).kind !== "low") continue;
-    out.push({ kind: "drop", externalId: m.externalId, title: m.title, titleKk: m.titleKk, imageUrl: m.imageUrl,
-      price: m.now, ref: m.was, pct: m.pct, sellers: m.offerCount, note });
+    return { ok: !!p && computeVerdict(await getDailyLows(sql, p.id), m.now).kind === "low", note };
+  };
+  // Checked a few at a time (each is three small queries), in order, until PICK.show are found.
+  for (let i = 0; i < order.length && out.length < PICK.show; i += 8) {
+    const batch = order.slice(i, i + 8).filter((m) => {
+      const had = cats.get(m.category ?? `#${m.externalId}`) ?? 0;
+      return had < CHANNEL.perCategoryBig && (had < CHANNEL.perCategory || Math.abs(m.pct) >= CHANNEL.bigPct);
+    });
+    const res = await Promise.all(batch.map(check));
+    batch.forEach((m, k) => {
+      if (!res[k]!.ok || out.length >= PICK.show) return;
+      const cat = m.category ?? `#${m.externalId}`, had = cats.get(cat) ?? 0;
+      if (had >= CHANNEL.perCategoryBig || (had >= CHANNEL.perCategory && Math.abs(m.pct) < CHANNEL.bigPct)) return;
+      cats.set(cat, had + 1);
+      out.push({ kind: "drop", externalId: m.externalId, title: m.title, titleKk: m.titleKk, imageUrl: m.imageUrl,
+        price: m.now, ref: m.was, pct: m.pct, sellers: m.offerCount, note: res[k]!.note });
+    });
   }
   return out;
 }

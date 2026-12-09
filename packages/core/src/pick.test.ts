@@ -8,9 +8,11 @@ const days = ["2026-11-10", "2026-11-11", "2026-11-12", "2026-11-13", "2026-11-1
 describe("pickOrder", () => {
   it("rotates through the next best week drops, a different one each day", () => {
     const firsts = days.map((d) => pickOrder(week, d)[0]!.externalId);
-    expect(new Set(firsts).size).toBe(PICK.rotate);
-    expect(firsts.every((id) => ["b", "c", "d", "e", "f"].includes(id))).toBe(true);
-    expect(pickOrder(week, "2026-11-10")).toHaveLength(PICK.rotate);
+    expect(new Set(firsts).size).toBe(days.length);
+    expect(firsts.every((id) => ["b", "c", "d", "e", "f", "g"].includes(id))).toBe(true);
+    // Every eligible drop is in the order (all but the week's biggest), so enough remain after the later checks.
+    expect(pickOrder(week, "2026-11-10")).toHaveLength(week.length - 1);
+    expect(PICK.candidates).toBeGreaterThan(PICK.show * 5);
   });
   it("never picks the week's biggest drop or a product already shown", () => {
     for (const d of days) {
