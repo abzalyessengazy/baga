@@ -26,3 +26,4 @@ export * from "./storeTargets";
 export * from "./savings";
 export * from "./webKaspiGate";
 export * from "./waiting";
+export * from "./channel";

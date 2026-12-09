@@ -280,3 +280,34 @@ export async function storeItems(sql: postgres.Sql, marketplaceId: number): Prom
   return sql<StoreItem[]>`select sku, slug, title, price, old_price as "oldPrice", on_order as "onOrder", seen_at as "seenAt" from store_items
     where marketplace_id = ${marketplaceId} and seen_at > now() - make_interval(days => ${STORE_INDEX.itemMaxAgeDays})`;
 }
+
+/**
+ * «Дешевле, чем на Kaspi» for the channel's weekly post (the owner, 9 Dec 2026: «what is really cheaper, top 3, per
+ * market»): exact matches only, in stock at the store and on Kaspi, the store's latest price checked within
+ * STORE_PRICES.showMaxAgeHours, at least `minPct` below Kaspi's lowest price now; biggest difference in percent first,
+ * up to `perStore` a store; Kaspi's own price checked within 3 days. Observed prices only, never adjusted.
+ */
+export interface CheaperThere {
+  store: string; storeName: string; externalId: string; title: string; titleKk: string | null;
+  storePrice: number; kaspiPrice: number; pct: number; observedAt: Date;
+}
+export async function cheaperThanKaspi(sql: postgres.Sql, perStore = 3, minPct = 3, minPrice = 5_000): Promise<CheaperThere[]> {
+  return sql<CheaperThere[]>`
+    with lp as (select distinct on (match_id) match_id, price, in_stock, observed_at from store_prices order by match_id, observed_at desc),
+    c as (
+      select mk.code as store, mk.name as "storeName", p.external_id as "externalId", p.title, p.title_kk as "titleKk",
+             lp.price as "storePrice", s.current_min_price as "kaspiPrice", lp.observed_at as "observedAt",
+             round((lp.price - s.current_min_price) * 100.0 / s.current_min_price)::int as pct,
+             row_number() over (partition by mk.code order by lp.price::numeric / s.current_min_price) as rn
+      from store_matches m join lp on lp.match_id = m.id join marketplaces mk on mk.id = m.marketplace_id
+      join products p on p.id = m.product_id join product_state s on s.product_id = m.product_id
+      where m.status = 'confirmed' and p.status = 'active' and lp.in_stock and lp.price is not null and s.in_stock
+        and s.current_min_price >= ${minPrice}
+        -- Kaspi's price checked lately too: a product we check weekly or less can carry an old price (9 Dec: a kettle, 10+ days).
+        and s.last_checked_at > now() - interval '3 days'
+        and lp.observed_at > now() - make_interval(hours => ${STORE_PRICES.showMaxAgeHours})
+        and lp.price <= s.current_min_price * (1 - ${minPct}::numeric / 100)
+        and p.title !~* ${"\\+\\s*(подар|сыйлық)"})
+    select store, "storeName", "externalId", title, "titleKk", "storePrice", "kaspiPrice", pct, "observedAt"
+    from c where rn <= ${perStore} order by store, rn`;
+}

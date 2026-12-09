@@ -62,3 +62,15 @@ describe("pickForChannel", () => {
     expect(got.map((x) => x.externalId)).toEqual(["1", "4"]);
   });
 });
+
+describe("weekly post: cheaper than Kaspi, per store", () => {
+  const r = (store: string, storeName: string, id: string, kaspi: number, there: number) => ({ store, storeName, externalId: id, title: `Товар ${id}`, titleKk: null, storePrice: there, kaspiPrice: kaspi, pct: Math.round(((there - kaspi) / kaspi) * 100), observedAt: new Date("2026-12-13T05:00:00Z") });
+  it("Halyk, then Sulpak, then Technodom, each with its check day", () => {
+    const p = renderWeeklyPost({ locale: "ru", pct: [], tenge: [], up: [], stores: [r("technodom", "Technodom", "3", 100_000, 90_000), r("halyk", "Halyk Market", "1", 200_000, 150_000)], site: "https://bagaapp.com", day: "2026-12-14" })!;
+    expect(p.html).toContain("🏪 <b>Дешевле, чем на Kaspi</b>");
+    expect(p.html.indexOf("Halyk Market")).toBeLessThan(p.html.indexOf("Technodom"));
+    expect(p.html).toContain("<b>Halyk Market</b> · проверено 13.12");
+    expect(p.html).toMatch(/Kaspi 200\s000\s₸ → <b>150\s000\s₸<\/b> · 🔻25%/);
+    expect(p.html).toContain("Цены Kaspi и магазинов по нашим проверкам");
+  });
+});

@@ -11,7 +11,7 @@ import { refreshPages, checkedSince } from "./siteRefresh";
 import { renderStoreTargetTelegram, renderStoreTargetEmail, renderStoreTargetPush, type StoreTargetMessage } from "./storeTarget";
 import { notDormantSql, quietTrackingsReady, takeWaitingAsks } from "@baga/db";
 import { pushSubscriptionsOf, pushWorked, dropPushSubscription, storeTargetInfo, recordCaughtDrops, recordStoreCaught, moveBotVisits } from "@baga/db";
-import { accessCodeFor, dropUnusedKeys, saveSnapshot, claimNotifications, startSend, markSent, markFailed, tidyDeliveries, connectionOptions, requestProduct, attachShortLinkTrackings, weekMovers, dayMoves, stillMoving } from "@baga/db";
+import { accessCodeFor, dropUnusedKeys, saveSnapshot, claimNotifications, startSend, markSent, markFailed, tidyDeliveries, connectionOptions, requestProduct, attachShortLinkTrackings, weekMovers, dayMoves, stillMoving, weeklyChannelData } from "@baga/db";
 import {
   evaluateAlert, isQuietProduct, VIEWED, priorityFor, newProductTurn, isStablePrice, isCalmPrice, isSteadyPrice, intervalFor, laterVariants, CALM, STABLE, STEADY, INTERVAL_MINUTES, PRIORITY_ORDER, USER_INTEREST, CATALOG, SEED_MIN_PRICE, backoffMinutes, isSuspiciousJump, type TrackingAlertState,
   KASPI_CRAWL_DELAY_MS, CITIES, CITY_CHECKS, REFERENCE_CITY, type City, isCityDependent, isInVisitWindow, isManualCheckTime, needsPageRefresh, msUntilVisitWindow, targetForDrop, almatyDay, runningSale, type Priority, mayExplore, PARKED_MINUTES, WAITING, digestSendHour, CHEAP,
@@ -22,7 +22,7 @@ import { env } from "./env";
 import { CircuitBreaker, CityBreaker } from "./breaker";
 import { renderAlertEmail, renderBoughtEmail, renderWaitingEmail, sendViaResend } from "./email";
 import { renderTelegramAlert, renderTelegramBoughtAsk, renderTelegramWaitingAsk, sendTelegram, sendTelegramCard, DeliveryError, chatGone, type TelegramButton } from "./telegram";
-import { renderChannelPost, renderDailyPost, renderWeeklyPost, isWeeklyDay, pickForChannel, sendChannelPost, CHANNEL } from "./channel";
+import { renderChannelPost, renderDailyPost, renderWeeklyPost, isWeeklyDay, pickForChannel, sendChannelPost, sendWeeklyCard, weeklyCard, CHANNEL } from "./channel";
 import { renderPushAlert, sendPush } from "./push";
 
 const sql = postgres(env.databaseUrl(), { max: 2, ...connectionOptions(env.databaseUrl()) });
@@ -1006,12 +1006,11 @@ async function postToChannel(runId: number) {
   const day = almatyDay(), locale = env.telegramChannelLocale(), site = env.siteUrl(), saleId = runningSale(day)?.id ?? null;
   // Monday: the week in review (the owner, 9 Dec 2026).
   if (isWeeklyDay(day)) {
-    const pct = pickForChannel(await weekMovers(sql, "down", 30, CHANNEL.minPct), CHANNEL.weekly);
-    const tenge = pickForChannel(await weekMovers(sql, "down", 30, CHANNEL.minPct, "tenge"), CHANNEL.weeklyTenge, new Set(pct.map((m) => m.externalId)));
-    const up = pickForChannel(await weekMovers(sql, "up", 30, CHANNEL.minPct), CHANNEL.weeklyUp);
-    const msg = renderWeeklyPost({ locale, pct, tenge, up, site, day });
+    const { pct, tenge, up, stores } = await weeklyChannelData(sql);
+    const msg = renderWeeklyPost({ locale, pct, tenge, up, stores, site, day });
     if (!msg) { console.log("channel post: nothing moved this week"); return; }
-    await sendChannelPost(token, channel, msg);
+    // The tables as one picture drawn by the site (the same selection), the text post if the picture fails.
+    await sendWeeklyCard(token, channel, weeklyCard(msg, site, locale, day), msg);
     console.log(`channel post: weekly, ${pct.length}+${tenge.length} drops, ${up.length} rises`);
     return;
   }
