@@ -20,6 +20,8 @@ export const plausibleMove = (m: { was: number; now: number }) => m.now >= m.was
 
 export interface Mover {
   externalId: string; title: string; titleKk: string | null; imageUrl: string | null;
+  /** The product's own (last) Kaspi category, e.g. «Мониторы»; null when unknown. */
+  category?: string | null;
   now: number; was: number; pct: number; offerCount: number; checkedAt: Date;
   /** The latest lowest price (product_state), which may be newer than `now` in a day list. */
   current: number | null;
@@ -55,7 +57,7 @@ export async function weekMovers(sql: postgres.Sql, dir: "down" | "up", limit = 
       -- The last day the daily low was still above today's price (by more than 1%): the drop came the day after.
       select d.product_id, max(d.day) as day from d join product_state s on s.product_id = d.product_id
       where d.p > s.current_min_price * 1.01 group by 1)
-    select p.external_id as "externalId", p.title, p.title_kk as "titleKk", p.image_url as "imageUrl",
+    select p.external_id as "externalId", p.title, p.title_kk as "titleKk", p.image_url as "imageUrl", p.category_path[array_upper(p.category_path, 1)] as category,
            s.current_min_price as now, pr.was,
            round((s.current_min_price - pr.was) * 100.0 / pr.was)::int as pct,
            coalesce(s.offer_count, 0) as "offerCount", s.last_checked_at as "checkedAt", s.current_min_price as current,
@@ -125,7 +127,7 @@ export async function dayMoves(sql: postgres.Sql, now = new Date()): Promise<Day
       from price_observations where min_price is not null
         and observed_at < (${head.day}::date + 1)::timestamp at time zone 'Asia/Almaty' group by 1, 2),
     r as (select product_id, day, p, row_number() over (partition by product_id order by day desc) as rn from d)
-    select p.external_id as "externalId", p.title, p.title_kk as "titleKk", p.image_url as "imageUrl",
+    select p.external_id as "externalId", p.title, p.title_kk as "titleKk", p.image_url as "imageUrl", p.category_path[array_upper(p.category_path, 1)] as category,
            a.p as now, b.p as was, round((a.p - b.p) * 100.0 / b.p)::int as pct,
            coalesce(s.offer_count, 0) as "offerCount", s.last_checked_at as "checkedAt", s.current_min_price as current
     -- The previous day only (8 Nov owner rule): a product missed yesterday has no "today" move; a change across a gap
@@ -151,7 +153,7 @@ async function liveDayMoves(sql: postgres.Sql, day: string, checked: number, asO
         and observed_at >= ((${day}::date - 1)::timestamp at time zone 'Asia/Almaty')
         and observed_at < (${day}::date::timestamp at time zone 'Asia/Almaty')
       group by 1)
-    select p.external_id as "externalId", p.title, p.title_kk as "titleKk", p.image_url as "imageUrl",
+    select p.external_id as "externalId", p.title, p.title_kk as "titleKk", p.image_url as "imageUrl", p.category_path[array_upper(p.category_path, 1)] as category,
            s.current_min_price as now, y.p as was, round((s.current_min_price - y.p) * 100.0 / y.p)::int as pct,
            coalesce(s.offer_count, 0) as "offerCount", s.last_checked_at as "checkedAt", s.current_min_price as current
     from y join product_state s on s.product_id = y.product_id join products p on p.id = y.product_id

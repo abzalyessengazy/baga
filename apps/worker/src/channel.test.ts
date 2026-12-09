@@ -63,7 +63,7 @@ describe("pickForChannel", () => {
 });
 
 describe("Thursday post: cheaper than Kaspi, per store", () => {
-  const r = (store: string, storeName: string, id: string, kaspi: number, there: number) => ({ store, storeName, externalId: id, title: `Товар ${id}`, titleKk: null, imageUrl: `https://img/${id}.jpg`, storePrice: there, kaspiPrice: kaspi, pct: Math.round(((there - kaspi) / kaspi) * 100), observedAt: new Date("2026-12-10T05:00:00Z") });
+  const r = (store: string, storeName: string, id: string, kaspi: number, there: number) => ({ store, storeName, externalId: id, title: `Товар ${id}`, titleKk: null, imageUrl: `https://img/${id}.jpg`, category: null, storePrice: there, kaspiPrice: kaspi, pct: Math.round(((there - kaspi) / kaspi) * 100), observedAt: new Date("2026-12-10T05:00:00Z") });
   it("Halyk, Sulpak, Technodom in that order, numbered across, with the check day and the biggest saving on top", () => {
     const p = renderStoresPost({ locale: "ru", rows: [r("technodom", "Technodom", "3", 100_000, 90_000), r("halyk", "Halyk Market", "1", 200_000, 150_000)], site: "https://bagaapp.com", day: "2026-12-17" })!;
     expect(p.html.split("\n")[0]).toBe("🏪 <b>Дешевле, чем на Kaspi</b> · 17.12");
@@ -77,5 +77,13 @@ describe("Thursday post: cheaper than Kaspi, per store", () => {
   it("Thursday is the stores day", () => {
     expect(isStoresDay("2026-12-17")).toBe(true);
     expect(isStoresDay("2026-12-14")).toBe(false);
+  });
+});
+
+describe("one product a category", () => {
+  const m = (id: string, category: string, pct: number) => ({ externalId: id, title: `Товар ${id}`, titleKk: null, imageUrl: null, was: 100, now: 100 + pct + Number(id), pct, category });
+  it("a second only for a drop of 30% or more, never a third", () => {
+    const got = pickForChannel([m("1", "Мониторы", -51), m("2", "Мониторы", -20), m("3", "Мониторы", -44), m("4", "Мониторы", -40), m("5", "Холодильники", -10)], 5);
+    expect(got.map((x) => x.externalId)).toEqual(["1", "3", "5"]);
   });
 });

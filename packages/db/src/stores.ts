@@ -288,7 +288,7 @@ export async function storeItems(sql: postgres.Sql, marketplaceId: number): Prom
  * up to `perStore` a store; Kaspi's own price checked within 3 days. Observed prices only, never adjusted.
  */
 export interface CheaperThere {
-  store: string; storeName: string; externalId: string; title: string; titleKk: string | null; imageUrl: string | null;
+  store: string; storeName: string; externalId: string; title: string; titleKk: string | null; imageUrl: string | null; category: string | null;
   storePrice: number; kaspiPrice: number; pct: number; observedAt: Date;
 }
 export async function cheaperThanKaspi(sql: postgres.Sql, perStore = 3, minPct = 3, minPrice = 5_000): Promise<CheaperThere[]> {
@@ -296,6 +296,7 @@ export async function cheaperThanKaspi(sql: postgres.Sql, perStore = 3, minPct =
     with lp as (select distinct on (match_id) match_id, price, in_stock, observed_at from store_prices order by match_id, observed_at desc),
     c as (
       select mk.code as store, mk.name as "storeName", p.external_id as "externalId", p.title, p.title_kk as "titleKk", p.image_url as "imageUrl",
+             p.category_path[array_upper(p.category_path, 1)] as category,
              lp.price as "storePrice", s.current_min_price as "kaspiPrice", lp.observed_at as "observedAt",
              round((lp.price - s.current_min_price) * 100.0 / s.current_min_price)::int as pct,
              row_number() over (partition by mk.code order by lp.price::numeric / s.current_min_price) as rn
@@ -308,6 +309,6 @@ export async function cheaperThanKaspi(sql: postgres.Sql, perStore = 3, minPct =
         and lp.observed_at > now() - make_interval(hours => ${STORE_PRICES.showMaxAgeHours})
         and lp.price <= s.current_min_price * (1 - ${minPct}::numeric / 100)
         and p.title !~* ${"\\+\\s*(подар|сыйлық)"})
-    select store, "storeName", "externalId", title, "titleKk", "imageUrl", "storePrice", "kaspiPrice", pct, "observedAt"
+    select store, "storeName", "externalId", title, "titleKk", "imageUrl", category, "storePrice", "kaspiPrice", pct, "observedAt"
     from c where rn <= ${perStore} order by store, rn`;
 }
