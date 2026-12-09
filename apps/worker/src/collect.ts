@@ -14,7 +14,7 @@ import { pushSubscriptionsOf, pushWorked, dropPushSubscription, storeTargetInfo,
 import { accessCodeFor, dropUnusedKeys, saveSnapshot, claimNotifications, startSend, markSent, markFailed, tidyDeliveries, connectionOptions, requestProduct, attachShortLinkTrackings, weekMovers, dayMoves, stillMoving } from "@baga/db";
 import {
   evaluateAlert, isQuietProduct, VIEWED, priorityFor, newProductTurn, isStablePrice, isCalmPrice, isSteadyPrice, intervalFor, laterVariants, CALM, STABLE, STEADY, INTERVAL_MINUTES, PRIORITY_ORDER, USER_INTEREST, CATALOG, SEED_MIN_PRICE, backoffMinutes, isSuspiciousJump, type TrackingAlertState,
-  KASPI_CRAWL_DELAY_MS, CITIES, CITY_CHECKS, REFERENCE_CITY, type City, isCityDependent, isInVisitWindow, isManualCheckTime, needsPageRefresh, msUntilVisitWindow, targetForDrop, almatyDay, runningSale, type Priority, mayExplore, PARKED_MINUTES, WAITING, digestSendHour, CHEAP, isGiftListing,
+  KASPI_CRAWL_DELAY_MS, CITIES, CITY_CHECKS, REFERENCE_CITY, type City, isCityDependent, isInVisitWindow, isManualCheckTime, needsPageRefresh, msUntilVisitWindow, targetForDrop, almatyDay, runningSale, type Priority, mayExplore, PARKED_MINUTES, WAITING, digestSendHour, CHEAP,
 } from "@baga/core";
 import postgres from "postgres";
 import { randomBytes } from "node:crypto";
@@ -1017,13 +1017,16 @@ async function postToChannel(runId: number) {
   }
   // Tuesday–Sunday: today's drops; on a day with none of CHANNEL.minPct, the week list.
   const today = await dayMoves(sql);
-  const drops = today.day === day ? today.down.filter((m) => stillMoving(m) && m.pct <= -CHANNEL.minPct && m.now >= CHEAP.price && !isGiftListing(m.title)) : [];
+  // Also a drop against a week ago (rule W): a one-day spike that came back is not a drop (9 Dec: Galaxy A55 «−30%»).
+  const weekDown = await weekMovers(sql, "down", 500, CHANNEL.minPct);
+  const weekIds = new Set(weekDown.map((m) => m.externalId));
+  const drops = today.day === day ? today.down.filter((m) => stillMoving(m) && m.pct <= -CHANNEL.minPct && m.now >= CHEAP.price && weekIds.has(m.externalId)) : [];
   if (drops.length) {
-    await sendTelegram(token, channel, renderDailyPost({ locale, drops: pickForChannel(drops, CHANNEL.daily), checked: today.checked, dropCount: drops.length, site, day, saleId }));
+    await sendTelegram(token, channel, renderDailyPost({ locale, drops: pickForChannel(drops, CHANNEL.daily), site, day, saleId }));
     console.log(`channel post: daily, ${drops.length} drops today`);
     return;
   }
-  const movers = pickForChannel(await weekMovers(sql, "down", 30, CHANNEL.minPct), CHANNEL.daily);
+  const movers = pickForChannel(weekDown, CHANNEL.daily);
   if (!movers.length) { console.log("channel post: no drops of 5% or more"); return; }
   await sendTelegram(token, channel, renderChannelPost({ locale, movers, site, day, saleId }));
   console.log(`channel post: ${movers.length} drops this week`);
