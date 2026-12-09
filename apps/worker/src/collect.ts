@@ -11,10 +11,10 @@ import { refreshPages, checkedSince } from "./siteRefresh";
 import { renderStoreTargetTelegram, renderStoreTargetEmail, renderStoreTargetPush, type StoreTargetMessage } from "./storeTarget";
 import { notDormantSql, quietTrackingsReady, takeWaitingAsks } from "@baga/db";
 import { pushSubscriptionsOf, pushWorked, dropPushSubscription, storeTargetInfo, recordCaughtDrops, recordStoreCaught, moveBotVisits } from "@baga/db";
-import { accessCodeFor, dropUnusedKeys, saveSnapshot, claimNotifications, startSend, markSent, markFailed, tidyDeliveries, connectionOptions, requestProduct, attachShortLinkTrackings, weekMovers } from "@baga/db";
+import { accessCodeFor, dropUnusedKeys, saveSnapshot, claimNotifications, startSend, markSent, markFailed, tidyDeliveries, connectionOptions, requestProduct, attachShortLinkTrackings, weekMovers, dayMoves, stillMoving } from "@baga/db";
 import {
   evaluateAlert, isQuietProduct, VIEWED, priorityFor, newProductTurn, isStablePrice, isCalmPrice, isSteadyPrice, intervalFor, laterVariants, CALM, STABLE, STEADY, INTERVAL_MINUTES, PRIORITY_ORDER, USER_INTEREST, CATALOG, SEED_MIN_PRICE, backoffMinutes, isSuspiciousJump, type TrackingAlertState,
-  KASPI_CRAWL_DELAY_MS, CITIES, CITY_CHECKS, REFERENCE_CITY, type City, isCityDependent, isInVisitWindow, isManualCheckTime, needsPageRefresh, msUntilVisitWindow, targetForDrop, almatyDay, runningSale, type Priority, mayExplore, PARKED_MINUTES, WAITING, digestSendHour,
+  KASPI_CRAWL_DELAY_MS, CITIES, CITY_CHECKS, REFERENCE_CITY, type City, isCityDependent, isInVisitWindow, isManualCheckTime, needsPageRefresh, msUntilVisitWindow, targetForDrop, almatyDay, runningSale, type Priority, mayExplore, PARKED_MINUTES, WAITING, digestSendHour, CHEAP, isGiftListing,
 } from "@baga/core";
 import postgres from "postgres";
 import { randomBytes } from "node:crypto";
@@ -22,7 +22,7 @@ import { env } from "./env";
 import { CircuitBreaker, CityBreaker } from "./breaker";
 import { renderAlertEmail, renderBoughtEmail, renderWaitingEmail, sendViaResend } from "./email";
 import { renderTelegramAlert, renderTelegramBoughtAsk, renderTelegramWaitingAsk, sendTelegram, sendTelegramCard, DeliveryError, chatGone, type TelegramButton } from "./telegram";
-import { renderChannelPost } from "./channel";
+import { renderChannelPost, renderDailyPost, renderWeeklyPost, isWeeklyDay, pickForChannel, CHANNEL } from "./channel";
 import { renderPushAlert, sendPush } from "./push";
 
 const sql = postgres(env.databaseUrl(), { max: 2, ...connectionOptions(env.databaseUrl()) });
@@ -1003,12 +1003,30 @@ async function postToChannel(runId: number) {
     select count(*)::int as n from collection_runs where id <> ${runId} and checked > 0 and finished_at is not null
       and (finished_at at time zone 'Asia/Almaty')::date = (now() at time zone 'Asia/Almaty')::date`;
   if (earlier!.n > 0) return;
-  const movers = await weekMovers(sql, "down", 5, 5);
+  const day = almatyDay(), locale = env.telegramChannelLocale(), site = env.siteUrl(), saleId = runningSale(day)?.id ?? null;
+  // Monday: the week in review (the owner, 9 Dec 2026).
+  if (isWeeklyDay(day)) {
+    const pct = pickForChannel(await weekMovers(sql, "down", 30, CHANNEL.minPct), CHANNEL.weekly);
+    const tenge = pickForChannel(await weekMovers(sql, "down", 30, CHANNEL.minPct, "tenge"), CHANNEL.weeklyTenge, new Set(pct.map((m) => m.externalId)));
+    const up = pickForChannel(await weekMovers(sql, "up", 30, CHANNEL.minPct), CHANNEL.weeklyUp);
+    const msg = renderWeeklyPost({ locale, pct, tenge, up, site, day });
+    if (!msg) { console.log("channel post: nothing moved this week"); return; }
+    await sendTelegram(token, channel, msg);
+    console.log(`channel post: weekly, ${pct.length}+${tenge.length} drops, ${up.length} rises`);
+    return;
+  }
+  // Tuesday–Sunday: today's drops; on a day with none of CHANNEL.minPct, the week list.
+  const today = await dayMoves(sql);
+  const drops = today.day === day ? today.down.filter((m) => stillMoving(m) && m.pct <= -CHANNEL.minPct && m.now >= CHEAP.price && !isGiftListing(m.title)) : [];
+  if (drops.length) {
+    await sendTelegram(token, channel, renderDailyPost({ locale, drops: pickForChannel(drops, CHANNEL.daily), checked: today.checked, dropCount: drops.length, site, day, saleId }));
+    console.log(`channel post: daily, ${drops.length} drops today`);
+    return;
+  }
+  const movers = pickForChannel(await weekMovers(sql, "down", 30, CHANNEL.minPct), CHANNEL.daily);
   if (!movers.length) { console.log("channel post: no drops of 5% or more"); return; }
-  const day = almatyDay();
-  const msg = renderChannelPost({ locale: env.telegramChannelLocale(), movers, site: env.siteUrl(), day, saleId: runningSale(day)?.id ?? null });
-  await sendTelegram(token, channel, msg);
-  console.log(`channel post: ${movers.length} drops`);
+  await sendTelegram(token, channel, renderChannelPost({ locale, movers, site, day, saleId }));
+  console.log(`channel post: ${movers.length} drops this week`);
 }
 
 /**
