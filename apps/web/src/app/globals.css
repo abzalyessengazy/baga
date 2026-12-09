@@ -1557,7 +1557,10 @@ span.ticker-thumb { background: var(--paper-shade); box-shadow: none; }
 .mlk-back { color: var(--stamp-on-counter); font-weight: 600; }
 
 /* TikTok visitors (FromVideo, 2 Dec 2026): the case from the video, one tap away, above the paste form. */
-.from-video { margin: 0 0 16px; padding: 14px 16px; border: 1.5px solid var(--stamp); border-radius: 12px; background: var(--paper); }
+.from-video { position: relative; margin: 0 0 16px; padding: 14px 48px 14px 16px; border: 1.5px solid var(--stamp); border-radius: 12px; background: var(--paper); }
+.from-video-x { position: absolute; top: 2px; right: 2px; width: 44px; height: 44px; border: 0; background: none; color: var(--ink-soft);
+  font-size: 1.5rem; line-height: 1; cursor: pointer; border-radius: 50%; }
+.from-video-x:focus-visible { outline: 2px solid var(--stamp); outline-offset: -4px; }
 .from-video-title { margin: 0 0 8px; font-family: var(--font-receipt); font-size: 0.75rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--stamp); }
 .from-video-case { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; min-height: 44px; padding: 8px 0; color: var(--ink); text-decoration: none; }
 .from-video-name { font-weight: 800; font-size: 1.0625rem; }
