@@ -4,7 +4,7 @@
  * more random id per browser in localStorage counts unique and returning visitors; no cookie, no name, no IP.
  * Fire-and-forget: a failed or blocked beacon never affects the page.
  */
-export type FunnelStep = "visit" | "paste" | "product_view" | "track" | "channel" | "channel_tap" | "share" | "tour";
+export type FunnelStep = "visit" | "paste" | "product_view" | "track" | "channel" | "channel_tap" | "share" | "tour" | "tg_channel";
 const SID_KEY = "baga.sid";
 
 const VID_KEY = "baga.vid";

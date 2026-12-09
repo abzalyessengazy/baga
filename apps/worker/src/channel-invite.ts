@@ -40,8 +40,8 @@ async function main() {
   console.log(`[invite] ${people.length} people: ${byTg} by Telegram, ${people.length - byTg} by email; ${ru} ru, ${people.length - ru} kk${teamTest ? " (team test)" : ""}`);
 
   if (dry) {
-    for (const l of ["ru", "kk"] as const) console.log(`\n--- telegram · ${l} ---\n${renderInviteTelegram(l).html}`);
-    const e = renderInviteEmail("ru", `${site}/ru/email?digest=…`);
+    for (const l of ["ru", "kk"] as const) console.log(`\n--- telegram · ${l} ---\n${renderInviteTelegram(l, site).html}`);
+    const e = renderInviteEmail("ru", `${site}/ru/email?digest=…`, site);
     console.log(`\n--- email · ru ---\nSubject: ${e.subject}\n${e.text}`);
     return;
   }
@@ -54,9 +54,9 @@ async function main() {
     if (!channel) { skipped++; continue; }
     if (!teamTest && !(await claim(channel === "telegram" ? "channel_invite_tg" : "channel_invite_email", channel === "telegram" ? w.chatId! : emailKey(w.id), w.locale))) { skipped++; continue; }
     try {
-      if (channel === "telegram") await sendTelegram(token!, w.chatId!, renderInviteTelegram(w.locale));
+      if (channel === "telegram") await sendTelegram(token!, w.chatId!, renderInviteTelegram(w.locale, site));
       else {
-        const msg = renderInviteEmail(w.locale, `${site}/${w.locale}/email?digest=${w.stopCode}`);
+        const msg = renderInviteEmail(w.locale, `${site}/${w.locale}/email?digest=${w.stopCode}`, site);
         if (teamTest) msg.subject = `[Тест] ${msg.subject}`;
         await sendViaResend(key!, env.newsFrom(), w.email!, msg, `${site}/api/digest-stop?c=${w.stopCode}`, `invite:${w.id}${teamTest ? `:test:${Date.now()}` : ""}`);
       }

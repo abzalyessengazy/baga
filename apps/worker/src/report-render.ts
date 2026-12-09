@@ -111,6 +111,8 @@ export function renderOwnerReport(r: OwnerReport, commits: Commit[], now = new D
   if (k.tracked) out.push(`Connect 7 d: ${k.tracked} visits set a price → ${k.tappedTelegram} tapped Telegram · ${k.sentEmail} sent an email → ${k.connected} connected in that visit`);
   const sh = r.shares7d ?? [];
   if (sh.length) out.push(`Shares 7 d: ${sh.reduce((a, x) => a + x.n, 0)} (${sh.map((x) => `${esc(x.how)} ${x.n}`).join(" · ")})`);
+  const tg = r.tgChannel7d ?? [];
+  if (tg.length) out.push(`Telegram channel clicks 7 d: ${tg.reduce((a, x) => a + x.n, 0)} (${tg.map((x) => `${esc(x.from)} ${x.n}`).join(" · ")})`);
   const tu = r.tour7d;
   if (tu?.started) out.push(`Tour 7 d: ${tu.started} saw it · ${tu.done} finished (${tu.doneTracked} set a price) · ${tu.skipped} skipped (${tu.skippedTracked} set a price)${tu.skips.length ? ` · skipped at ${tu.skips.map((x) => `${esc(x.step)} ${x.n}`).join(", ")}` : ""}`);
 

@@ -67,6 +67,8 @@ export interface OwnerReport {
   /** «Поделиться» over 7 days (migration 0050), by the way it went (native, whatsapp, telegram, copy). */
   shares7d?: { how: string; n: number }[];
   /** The product page tour, last 7 days (migration 0051): visits that saw it, finished, skipped (by step), and how many of each then set a price. */
+  /** Clicks to the Telegram channel through /go/tg, last 7 days, by where they came from (migration 0052). */
+  tgChannel7d?: { from: string; n: number }[];
   tour7d?: { started: number; done: number; skipped: number; doneTracked: number; skippedTracked: number; skips: { step: string; n: number }[] };
 }
 
@@ -241,6 +243,9 @@ export async function ownerReport(sql: postgres.Sql): Promise<OwnerReport> {
   const tourSkips = await sql<{ step: string; n: number }[]>`
     select substr(detail, 6) as step, count(*)::int as n from events
     where name = 'tour' and left(detail, 5) = 'skip_' and at > now() - interval '7 days' group by 1 order by 2 desc`;
+  const tgChannel7d = await sql<{ from: string; n: number }[]>`
+    select coalesce(detail, 'other') as from, count(*)::int as n from events
+    where name = 'tg_channel' and at > now() - interval '7 days' group by 1 order by 2 desc`;
   const tour7d = tourRow ? { ...tourRow, skips: tourSkips } : undefined;
 
   const savings = await caughtSavings(sql);
@@ -257,7 +262,7 @@ export async function ownerReport(sql: postgres.Sql): Promise<OwnerReport> {
       failed: lastStore?.failed ?? 0, aborted: lastStore?.aborted ?? null, pendingMatches: cmp?.pending ?? 0,
       compared: cmp?.compared ?? 0, cheaperThere: cmp?.cheaper ?? 0 },
     cityPrices24h: city?.n ?? 0, manual24h: manual!, people: people!, connect7d: connect7d!, alerts: alerts!, savings: savings!, storeCaught: { count: inStores.count, amount: inStores.amount },
-    boughtPath: boughtPath!, waiting: waiting ?? null, shares7d, tour7d,
+    boughtPath: boughtPath!, waiting: waiting ?? null, shares7d, tour7d, tgChannel7d,
   };
 }
 
