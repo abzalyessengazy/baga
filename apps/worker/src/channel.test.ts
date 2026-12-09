@@ -29,6 +29,7 @@ describe("daily and weekly channel posts", () => {
     expect(p.photos).toEqual(["https://img.example/111111.jpg"]);
     expect(p.caption).toContain('<a href="https://bagaapp.com/ru/drops?utm_source=tg_channel">Все изменения цен</a>');
     expect(p.html).not.toMatch(/Проверили/);
+    expect(p.html.split("\n")[1]).toMatch(/^💡 Главное: 111111 — на 10\s000\s₸ дешевле, чем вчера$/);
   });
   it("weekly: sections, tenge in tenge, rises up, empty ones left out", () => {
     const p = renderWeeklyPost({ locale: "ru", pct: [m("1", 100_000, 80_000)], tenge: [m("2", 900_000, 850_000)], up: [m("3", 50_000, 60_000)], site: "https://bagaapp.com", day: "2026-12-14" })!;
@@ -36,6 +37,8 @@ describe("daily and weekly channel posts", () => {
     expect(p.html).toMatch(/2️⃣ <a[^\n]+\n[^\n]+· 🔻50\s000\s₸/);
     expect(p.html).toMatch(/3️⃣ <a[^\n]+\n[^\n]+· 🔺20%/);
     expect(p.photos).toHaveLength(3);
+    expect(p.html).toContain("💡 Главное: 1 — на 20% дешевле, чем неделю назад");
+    expect(renderWeeklyPost({ locale: "ru", pct: [m("9", 200_000, 98_000)], tenge: [], up: [], site: "x", day: "2026-12-14" })!.html).toMatch(/💡 Главное: 9 — вдвое дешевле, чем неделю назад: 98\s000\s₸/);
     expect(renderWeeklyPost({ locale: "ru", pct: [m("1", 100_000, 80_000)], tenge: [], up: [], site: "x", day: "2026-12-14" })!.html).not.toContain("Подорожали");
     expect(renderWeeklyPost({ locale: "kk", pct: [], tenge: [], up: [], site: "x", day: "2026-12-14" })).toBeNull();
   });

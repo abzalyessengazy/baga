@@ -51,6 +51,10 @@ const copy2 = {
     weekUp: "Подорожали",
     track: "Следить за своей ценой",
     ask: "💬 Что выбираете? Пишите в комментариях",
+    mainDay: (name: string, diff: string) => `💡 Главное: ${name} — на ${diff} дешевле, чем вчера`,
+    mainWeekTenge: (name: string, diff: string) => `💡 Главное: ${name} — на ${diff} дешевле, чем неделю назад`,
+    mainHalf: (name: string, now: string) => `💡 Главное: ${name} — вдвое дешевле, чем неделю назад: ${now}`,
+    mainPct: (name: string, pct: number) => `💡 Главное: ${name} — на ${pct}% дешевле, чем неделю назад`,
   },
   kk: {
     today: "Бүгін арзандағандар",
@@ -60,6 +64,10 @@ const copy2 = {
     weekUp: "Қымбаттағандар",
     track: "Өз бағаңызды бақылау",
     ask: "💬 Не таңдап жүрсіз? Пікірлерде жазыңыз",
+    mainDay: (name: string, diff: string) => `💡 Басты жаңалық: ${name} — кешегіден ${diff} арзан`,
+    mainWeekTenge: (name: string, diff: string) => `💡 Басты жаңалық: ${name} — бір апта бұрынғыдан ${diff} арзан`,
+    mainHalf: (name: string, now: string) => `💡 Басты жаңалық: ${name} — бір апта бұрынғыдан екі есе арзан: ${now}`,
+    mainPct: (name: string, pct: number) => `💡 Басты жаңалық: ${name} — бір апта бұрынғыдан ${pct}% арзан`,
   },
 } as const;
 
@@ -87,13 +95,25 @@ function lines(ms: Line[], locale: Locale, site: string, from = 0, tenge = false
   });
 }
 
+/**
+ * «💡 Главное»: one line on top, built from the numbers (the owner, 9 Dec 2026), never free text: the biggest saving
+ * in tenge among the listed drops (daily), or the week's biggest drop in percent («вдвое» from 50%).
+ */
+const nameOf = (m: Line, locale: Locale) => channelName((locale === "kk" && m.titleKk) || m.title);
+function mainBySaving(ms: Line[], locale: Locale, week: boolean): string | null {
+  const best = ms.filter((m) => m.now < m.was).sort((a, b) => (b.was - b.now) - (a.was - a.now))[0];
+  if (!best) return null;
+  const c2 = copy2[locale], diff = formatTenge(best.was - best.now, locale);
+  return week ? c2.mainWeekTenge(nameOf(best, locale), diff) : c2.mainDay(nameOf(best, locale), diff);
+}
+
 const ddmm = (day: string) => `${day.slice(8, 10)}.${day.slice(5, 7)}`;
 
-function post(p: { locale: Locale; site: string; header: string; saleId: string | null; body: string[]; items: Line[]; ask?: boolean }): Post {
+function post(p: { locale: Locale; site: string; header: string; main: string | null; saleId: string | null; body: string[]; items: Line[]; ask?: boolean }): Post {
   const c = copy[p.locale], c2 = copy2[p.locale];
   const link = (path: string) => `${p.site}/${p.locale}${path}?utm_source=tg_channel`;
   const saleName = p.saleId ? c.sales[p.saleId] : undefined;
-  const top = [p.header, ...(saleName ? [`🛍 ${esc(c.sale(saleName))}`] : []), "", ...p.body, ""];
+  const top = [p.header, ...(p.main ? [esc(p.main)] : []), ...(saleName ? [`🛍 ${esc(c.sale(saleName))}`] : []), "", ...p.body, ""];
   const html = [...top, `<i>${c.note}</i>`, ...(p.ask ? [c2.ask] : [])].join("\n");
   const buttons = [{ text: c.all, url: link("/drops") }, { text: c2.track, url: link("") }];
   const photos = p.items.every((m) => m.imageUrl) ? p.items.map((m) => m.imageUrl!).slice(0, 10) : [];
@@ -123,12 +143,12 @@ export async function sendChannelPost(token: string, chat: string, p: Post): Pro
 
 /** A day with no drop today: the week's drops. */
 export function renderChannelPost(p: { locale: Locale; movers: Line[]; site: string; day: string; saleId: string | null }): Post {
-  return post({ ...p, header: `📉 <b>${copy[p.locale].title}</b> · ${ddmm(p.day)}`, body: lines(p.movers, p.locale, p.site), items: p.movers });
+  return post({ ...p, header: `📉 <b>${copy[p.locale].title}</b> · ${ddmm(p.day)}`, main: mainBySaving(p.movers, p.locale, true), body: lines(p.movers, p.locale, p.site), items: p.movers });
 }
 
 /** Tuesday–Sunday: today's drops, biggest percent first. */
 export function renderDailyPost(p: { locale: Locale; drops: Line[]; site: string; day: string; saleId: string | null }): Post {
-  return post({ ...p, header: `📉 <b>${copy2[p.locale].today}</b> · ${ddmm(p.day)}`, body: lines(p.drops, p.locale, p.site), items: p.drops });
+  return post({ ...p, header: `📉 <b>${copy2[p.locale].today}</b> · ${ddmm(p.day)}`, main: mainBySaving(p.drops, p.locale, false), body: lines(p.drops, p.locale, p.site), items: p.drops });
 }
 
 /** Monday: the week in review. Empty sections are left out; null when there is nothing at all. */
@@ -142,7 +162,9 @@ export function renderWeeklyPost(p: { locale: Locale; pct: Line[]; tenge: Line[]
     p.up.length ? [`📈 <b>${c2.weekUp}</b>`, "", ...lines(p.up, p.locale, p.site, n2)] : [],
   ].filter((x) => x.length);
   const body = sections.flatMap((x, i) => (i ? ["", ...x] : x));
-  return post({ locale: p.locale, site: p.site, saleId: null, header: `🧾 <b>${c2.week}</b> · ${ddmm(p.day)}`, body, items: [...p.pct, ...p.tenge, ...p.up], ask: true });
+  const top = p.pct[0];
+  const main = top ? (top.pct <= -50 ? c2.mainHalf(nameOf(top, p.locale), formatTenge(top.now, p.locale)) : c2.mainPct(nameOf(top, p.locale), Math.abs(top.pct))) : mainBySaving(p.tenge, p.locale, true);
+  return post({ locale: p.locale, site: p.site, saleId: null, header: `🧾 <b>${c2.week}</b> · ${ddmm(p.day)}`, main, body, items: [...p.pct, ...p.tenge, ...p.up], ask: true });
 }
 
 /**
