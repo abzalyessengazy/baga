@@ -291,7 +291,7 @@ export interface CheaperThere {
   store: string; storeName: string; externalId: string; title: string; titleKk: string | null; imageUrl: string | null; category: string | null;
   storePrice: number; kaspiPrice: number; pct: number; observedAt: Date;
 }
-export async function cheaperThanKaspi(sql: postgres.Sql, perStore = 3, minPct = 3, minPrice = 5_000): Promise<CheaperThere[]> {
+export async function cheaperThanKaspi(sql: postgres.Sql, perStore = 3, minPct = 3, minPrice = 5_000, minKaspiSellers = 1): Promise<CheaperThere[]> {
   return sql<CheaperThere[]>`
     with lp as (select distinct on (match_id) match_id, price, in_stock, observed_at from store_prices order by match_id, observed_at desc),
     c as (
@@ -304,6 +304,7 @@ export async function cheaperThanKaspi(sql: postgres.Sql, perStore = 3, minPct =
       join products p on p.id = m.product_id join product_state s on s.product_id = m.product_id
       where m.status = 'confirmed' and p.status = 'active' and lp.in_stock and lp.price is not null and s.in_stock
         and s.current_min_price >= ${minPrice}
+        and coalesce(s.offer_count, 0) >= ${minKaspiSellers}
         -- Kaspi's price checked lately too: a product we check weekly or less can carry an old price (9 Dec: a kettle, 10+ days).
         and s.last_checked_at > now() - interval '3 days'
         and lp.observed_at > now() - make_interval(hours => ${STORE_PRICES.showMaxAgeHours})
