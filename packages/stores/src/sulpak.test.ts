@@ -15,6 +15,10 @@ describe("Sulpak pages (captured 14 Nov 2026)", () => {
     expect(items.find((i) => i.sku === "656252")).toMatchObject({ price: 849_990, onOrder: false });
     expect(items.find((i) => i.sku === "641886")).toMatchObject({ price: 805_990, oldPrice: 830_990 });
   });
+  it("a page selling only discounted units («Нет нового товара, есть уцененный») is not in stock as new", () => {
+    const html = readFileSync(join(__dirname, "../fixtures/sulpak-product-625363-refurbished-only.html"), "utf8");
+    expect(parseSulpakProduct(html)).toMatchObject({ sku: "625363", price: 599_990, oldPrice: 864_990, inStock: false });
+  });
   it("reads a product page: code, name, price and stock in Almaty", () => {
     expect(parseSulpakProduct(fixture("sulpak-product-656252.html"))).toEqual({
       sku: "656252", title: "Смартфон Apple iPhone 18 Pro 12/256GB Black", price: 849_990, oldPrice: null, inStock: true });

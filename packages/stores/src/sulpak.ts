@@ -83,7 +83,7 @@ export function parseListing(html: string): { items: SulpakItem[]; pages: number
 
 export interface SulpakProduct { sku: string; title: string; price: number | null; oldPrice: number | null; inStock: boolean }
 
-/** A product page: the #product-page block's code, name and price, and the schema.org offer's availability. */
+/** A product page: the #product-page block's code, name and price, and the schema.org offer's availability (not when only discounted units are sold). */
 export function parseSulpakProduct(html: string): SulpakProduct {
   const i = html.indexOf('id="product-page"');
   if (i < 0) throw new SulpakParseError("no product-page block");
@@ -96,7 +96,9 @@ export function parseSulpakProduct(html: string): SulpakProduct {
   return {
     sku, title: unescape(name).replace(/\s+/g, " ").trim(), price,
     oldPrice: tenge(html.match(/product__price-old[^"]*">\s*([\d\s ]+)/)?.[1]),
-    inStock: availability === "InStock" && price !== null,
+    // «Нет нового товара, есть уцененный» (10 Dec 2026): the page still says InStock, but its main button only leads to
+    // discounted (used or open-box) units, and data-price is the price of a new one nobody sells. Not in stock as new.
+    inStock: availability === "InStock" && price !== null && !/product__main-buy-not-available/.test(html),
   };
 }
 
