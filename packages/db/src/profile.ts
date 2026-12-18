@@ -203,11 +203,26 @@ export async function digestDue(sql: postgres.Sql, limit = 200, opts: { team?: b
   return [...by.values()].slice(0, limit);
 }
 
-/** Marks the note as sent before sending it (at most one per period, even if two jobs run). False = already taken. */
-export async function claimDigest(sql: postgres.Sql, watcherId: string): Promise<boolean> {
-  const r = await sql`update watchers set digest_sent_at = now()
-    where id = ${watcherId} and digest and coalesce(digest_sent_at, created_at) < now() - make_interval(hours => ${DIGEST.dueHours})`;
-  return r.count > 0;
+/**
+ * Marks the note as sent before sending it (at most one per period, even if two jobs run). False = already taken;
+ * otherwise the claim, with the value it replaced, so a failed send can give it back (releaseDigest).
+ */
+export async function claimDigest(sql: postgres.Sql, watcherId: string): Promise<false | { prev: Date | null }> {
+  const r = await sql<{ prev: Date | null }[]>`
+    with old as (select id, digest_sent_at as prev from watchers where id = ${watcherId} for update)
+    update watchers w set digest_sent_at = now() from old
+    where w.id = old.id and w.digest and coalesce(w.digest_sent_at, w.created_at) < now() - make_interval(hours => ${DIGEST.dueHours})
+    returning old.prev`;
+  return r.length ? { prev: r[0]!.prev } : false;
+}
+
+/**
+ * Gives a claim back after a failed send, so the next run tries again (18 Dec 2026: one Telegram note failed and the
+ * person would have waited three more days). Only if nothing claimed it since.
+ */
+export async function releaseDigest(sql: postgres.Sql, watcherId: string, prev: Date | null): Promise<void> {
+  await sql`update watchers set digest_sent_at = ${prev}
+    where id = ${watcherId} and digest_sent_at > now() - interval '1 hour'`;
 }
 
 /**

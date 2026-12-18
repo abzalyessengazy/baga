@@ -144,7 +144,7 @@ async function runTechnodom() {
       if (e instanceof StoreRequestRefused) throw e;
       failed++;
       if (e instanceof TechnodomHttpError && e.isGone) { breaker.record(true); return "gone"; }
-      breaker.record(false, e instanceof TechnodomHttpError && e.isBlocked, e instanceof TechnodomParseError);
+      breaker.record(false, e instanceof TechnodomHttpError && e.isBlocked, e instanceof TechnodomParseError, e);
       console.error(`[technodom] ${slug}: ${e instanceof Error ? e.message : e}`);
       return null;
     }
@@ -274,7 +274,7 @@ async function runSulpak() {
       if (e instanceof StoreRequestRefused) throw e;
       failed++;
       if (e instanceof SulpakHttpError && e.isGone) { breaker.record(true); return "gone"; }
-      breaker.record(false, e instanceof SulpakHttpError && e.isBlocked, e instanceof SulpakParseError);
+      breaker.record(false, e instanceof SulpakHttpError && e.isBlocked, e instanceof SulpakParseError, e);
       console.error(`[sulpak] ${what}: ${e instanceof Error ? e.message : e}`);
       return null;
     }
@@ -378,7 +378,7 @@ async function runHalyk() {
     } catch (e) {
       if (e instanceof StoreRequestRefused) throw e;
       failed++;
-      breaker.record(false, e instanceof HalykHttpError && e.isBlocked, e instanceof HalykParseError);
+      breaker.record(false, e instanceof HalykHttpError && e.isBlocked, e instanceof HalykParseError, e);
       console.error(`[halyk] ${path}: ${e instanceof Error ? e.message : e}`);
       return null;
     }

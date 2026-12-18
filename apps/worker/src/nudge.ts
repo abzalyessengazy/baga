@@ -1,11 +1,11 @@
 import postgres from "postgres";
 import { randomBytes } from "node:crypto";
-import { claimDigest, connectionOptions, digestDue, suggestFor, accessCodeFor } from "@baga/db";
+import { claimDigest, connectionOptions, digestDue, releaseDigest, suggestFor, accessCodeFor } from "@baga/db";
 import { almatyDay, DIGEST, digestSendHour } from "@baga/core";
 import { env } from "./env";
 import { sendViaResend } from "./email";
 import { renderEmailDigest, renderTelegramDigest } from "./nudge-render";
-import { chatGone, sendTelegram, sendTelegramPhotos } from "./telegram";
+import { chatGone, DeliveryError, sendTelegram, sendTelegramPhotos } from "./telegram";
 
 /**
  * The 3-day note to people who track something (DECISIONS.md, 2026-11-13 "Profiles, leaderboard and the 3-day note";
@@ -50,7 +50,8 @@ async function main() {
       continue;
     }
     if (!channel) { skipped++; continue; }
-    if (!teamTest && !(await claimDigest(sql, d.watcherId))) { skipped++; continue; }
+    const claim = teamTest ? null : await claimDigest(sql, d.watcherId);
+    if (claim === false) { skipped++; continue; }
     try {
       if (channel === "telegram") {
         const msg = renderTelegramDigest(note);
@@ -74,6 +75,10 @@ async function main() {
       } else {
         failed++;
         console.error(`[nudge] ${channel} failed: ${e}`);
+        // A passing failure (network, Telegram/Resend 5xx): the next run tries again instead of three days later. Not
+        // after a permanent one (a bad request, or a timeout where the note may have arrived): no double note.
+        const passing = !(e instanceof DeliveryError && e.permanent);
+        if (claim && passing) await releaseDigest(sql, d.watcherId, claim.prev).catch((err) => console.error(`[nudge] release failed: ${err}`));
       }
     }
     await sleep(150);

@@ -601,7 +601,7 @@ describe.skipIf(!url)("database (disposable Postgres)", () => {
       const due = await digestDue(sql);
       expect(due.map((d) => d.watcherId)).toEqual([a]);
       expect(due[0]!.items).toEqual([expect.objectContaining({ externalId: "300000021", was: 1000, now: 900, move: -1, target: 800 })]);
-      expect(await claimDigest(sql, a)).toBe(true);
+      expect(await claimDigest(sql, a)).toBeTruthy();
       expect(await claimDigest(sql, a)).toBe(false);
       expect(await digestDue(sql)).toEqual([]);
       await sql`update watchers set digest_sent_at = now() - interval '3 days' where id = ${a}`;

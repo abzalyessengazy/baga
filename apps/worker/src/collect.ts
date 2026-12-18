@@ -322,6 +322,13 @@ async function main() {
   if (MANUAL) return runManual();
   // Messages only, no Kaspi request: right after the store run (its «ваша цена есть на …» messages, migration 0040).
   if (process.argv.includes("--send")) { await sendQueued(); return; }
+  // The day's channel post only, no Kaspi request: for a day the post did not go (18 Dec 2026). Run it once.
+  if (process.argv.includes("--post")) {
+    const [last] = await sql<{ id: number }[]>`select id::int from collection_runs where finished_at is not null and aborted_reason is null
+      and checked > 0 order by id desc limit 1`;
+    if (last) await postToChannel(last.id);
+    return;
+  }
   const wait = msUntilVisitWindow(new Date());
   if (wait > env.windowWaitMaxMs()) {
     console.log(JSON.stringify({ skipped: "outside collection window (04:01-08:42 UTC)", opensInMinutes: Math.round(wait / 60_000) }));
@@ -483,7 +490,7 @@ async function resolveLink(r: { code: string; path: string }): Promise<string | 
   } catch (e) {
     if (e instanceof KaspiRequestRefused) return "refused";
     const http = e instanceof KaspiHttpError ? e : null;
-    breaker.record(false, http?.isBlocking ?? false, e instanceof KaspiParseError);
+    breaker.record(false, http?.isBlocking ?? false, e instanceof KaspiParseError, e);
     await sql`update short_link_queue set attempts = attempts + 1, last_error = ${String(e).slice(0, 500)},
       status = case when attempts + 1 >= 3 then 'failed' else 'pending' end where code = ${r.code}`;
     console.error(`short link ${r.code}: ${e}`);
@@ -622,7 +629,7 @@ async function checkProduct(row: DueRow, runId: number): Promise<boolean> {
   } catch (e) {
     if (e instanceof KaspiRequestRefused) { await release(row.product_id); return false; } // not sent: no failure
     const http = e instanceof KaspiHttpError ? e : null;
-    breaker.record(false, http?.isBlocking ?? false, e instanceof KaspiParseError);
+    breaker.record(false, http?.isBlocking ?? false, e instanceof KaspiParseError, e);
     if (http?.isNotFound) await sql`update products set status = 'delisted' where id = ${row.product_id}`;
     const fails = row.fail_count + 1;
     await sql`update collection_schedule set fail_count = ${fails}, last_error = ${String(e).slice(0, 500)},
@@ -665,7 +672,7 @@ async function addQueued(q: Queued, runId: number): Promise<boolean> {
   } catch (e) {
     if (e instanceof KaspiRequestRefused) return false; // not sent: the row keeps its tries
     const http = e instanceof KaspiHttpError ? e : null;
-    breaker.record(false, http?.isBlocking ?? false, e instanceof KaspiParseError);
+    breaker.record(false, http?.isBlocking ?? false, e instanceof KaspiParseError, e);
     if (http?.isNotFound) await sql`update seed_queue set status = 'not_found', last_error = ${String(e).slice(0, 500)} where external_id = ${q.external_id}`;
     else await sql`update seed_queue set attempts = attempts + 1, last_error = ${String(e).slice(0, 500)} where external_id = ${q.external_id}`;
     console.error(`queued ${q.source} ${q.external_id}: ${e}`);
@@ -1001,6 +1008,9 @@ async function postToChannel(runId: number) {
   if (!token || !channel) return;
   const [earlier] = await sql<{ n: number }[]>`
     select count(*)::int as n from collection_runs where id <> ${runId} and checked > 0 and finished_at is not null
+      -- A stopped run posts nothing, so it does not count (18 Dec 2026: a run stopped after 10 failed checks at 09:01
+      -- Almaty and the full run after it skipped the day's post).
+      and aborted_reason is null
       and (finished_at at time zone 'Asia/Almaty')::date = (now() at time zone 'Asia/Almaty')::date`;
   if (earlier!.n > 0) return;
   const day = almatyDay(), locale = env.telegramChannelLocale(), site = env.siteUrl(), saleId = runningSale(day)?.id ?? null;

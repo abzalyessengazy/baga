@@ -9,10 +9,13 @@ export class CircuitBreaker {
   failed = 0;
   blocked = 0;
   unreadable = 0;
+  /** The first failure's error, kept for the stop reason (18 Dec 2026: «failure share 100% over 10 checks» said nothing of why). */
+  firstError: string | null = null;
   constructor(private maxFailShare = 0.2, private minSample = 10, private maxBlocked = 1, private maxUnreadableShare = 0.5, private minUnreadableSample = 20) {}
-  record(ok: boolean, blocking = false, unreadable = false) {
+  record(ok: boolean, blocking = false, unreadable = false, error?: unknown) {
     this.checked++;
     if (!ok) this.failed++;
+    if (!ok && error !== undefined && this.firstError === null) this.firstError = String(error).replace(/\s+/g, " ").slice(0, 160);
     if (blocking) this.blocked++;
     if (!ok && unreadable) this.unreadable++;
   }
@@ -24,10 +27,13 @@ export class CircuitBreaker {
     if (this.blocked >= this.maxBlocked) return `blocked: ${this.blocked} response(s) were 403/429`;
     const otherFailed = this.failed - this.unreadable;
     if (this.checked >= this.minSample && otherFailed / this.checked > this.maxFailShare)
-      return `failure share ${(100 * otherFailed / this.checked).toFixed(0)}% over ${this.checked} checks`;
+      return `failure share ${(100 * otherFailed / this.checked).toFixed(0)}% over ${this.checked} checks${this.first()}`;
     if (this.checked >= this.minUnreadableSample && this.unreadable / this.checked > this.maxUnreadableShare)
-      return `unreadable share ${(100 * this.unreadable / this.checked).toFixed(0)}% over ${this.checked} checks: Kaspi's format may have changed`;
+      return `unreadable share ${(100 * this.unreadable / this.checked).toFixed(0)}% over ${this.checked} checks: Kaspi's format may have changed${this.first()}`;
     return null;
+  }
+  private first(): string {
+    return this.firstError ? ` (first: ${this.firstError})` : "";
   }
 }
 

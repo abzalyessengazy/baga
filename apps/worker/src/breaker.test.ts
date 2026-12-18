@@ -22,6 +22,12 @@ describe("CircuitBreaker", () => {
     for (let i = 0; i < 3; i++) b.record(false);
     expect(b.openReason).toMatch(/failure share/);
   });
+  it("names the first failure's error in the stop reason (18 Dec 2026)", () => {
+    const b = new CircuitBreaker();
+    b.record(false, false, false, new Error("fetch failed: ETIMEDOUT"));
+    for (let i = 0; i < 9; i++) b.record(false, false, false, new Error("later"));
+    expect(b.openReason).toBe("failure share 100% over 10 checks (first: Error: fetch failed: ETIMEDOUT)");
+  });
   it("stays closed on a healthy run", () => {
     const b = new CircuitBreaker();
     for (let i = 0; i < 50; i++) b.record(i % 20 !== 0);
