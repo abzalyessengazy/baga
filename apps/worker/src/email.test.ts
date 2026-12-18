@@ -25,9 +25,13 @@ describe("renderAlertEmail", () => {
     expect(m.text).toContain("Баға сіздің бағаңызға дейін түскен бойда жазамыз.");
     expect(m.text).toContain("Сатушылар: 12");
   });
-  it("a plain letter: no photo, one link besides unsubscribe, the gap and the 30-day low", () => {
-    const m = renderAlertEmail({ ...base, type: "first_price", locale: "ru", price: 650_000, low30: 640_000, imageUrl: "https://img/x.jpg", myUrl: "https://bagaapp.com/ru/my" });
+  it("a target alert stays a plain letter without a photo", () => {
+    const m = renderAlertEmail({ ...base, type: "target_reached", locale: "ru", price: 590_000, imageUrl: "https://img/x.jpg" });
     expect(m.html).not.toContain("<img");
+  });
+  it("a plain letter with the photo (first price, 18 Dec), one link besides unsubscribe, the gap and the 30-day low", () => {
+    const m = renderAlertEmail({ ...base, type: "first_price", locale: "ru", price: 650_000, low30: 640_000, imageUrl: "https://img/x.jpg", myUrl: "https://bagaapp.com/ru/my" });
+    expect(m.html).toContain('<img src="https://img/x.jpg"');
     expect(m.html.match(/<a /g)?.length).toBe(2);
     expect(m.subject).not.toMatch(/\p{Extended_Pictographic}/u);
     expect(m.text).toMatch(/До вашей цены: 50\s000\s₸ \(−8%\)/);

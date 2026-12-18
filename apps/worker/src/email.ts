@@ -83,6 +83,8 @@ export interface AlertEmail {
  * sorts by how a message looks, so an alert reads like a note from a person: no photo, no coloured buttons, no emoji,
  * one link (Kaspi, where the person buys; our /go link counts the click) and the unsubscribe link. Same facts as
  * before: today's price, the person's target and the gap, the 30-day low, the seller. Observed prices only.
+ * The first-price letter has the product photo back (the owner, 18 Dec 2026), plain and not a link; target alerts stay
+ * without one.
  */
 export function renderAlertEmail(p: AlertEmail) {
   const c = copy[p.locale];
@@ -104,12 +106,15 @@ export function renderAlertEmail(p: AlertEmail) {
     ...(p.offerCount && first ? [[c.sellers, String(p.offerCount)] as [string, string]] : []),
     ...(late ? [[c.checked, late] as [string, string]] : []),
   ];
+  const photo = first && p.imageUrl
+    ? `<p style="margin:0 0 12px"><img src="${escapeHtml(p.imageUrl)}" width="120" height="120" alt="${escapeHtml(p.title)}" style="display:block;width:120px;height:120px;object-fit:contain"></p>\n`
+    : "";
   const sans = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif";
   const html = `<!doctype html><html lang="${p.locale}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
 <body style="margin:0;padding:16px;font-family:${sans};font-size:15px;line-height:1.5;color:#1d2025">
 <div style="max-width:520px">
 <p style="margin:0 0 12px">${first ? c.firstLead : c.targetLead}</p>
-<p style="margin:0 0 12px"><b>${escapeHtml(p.title)}</b></p>
+${photo}<p style="margin:0 0 12px"><b>${escapeHtml(p.title)}</b></p>
 <p style="margin:0 0 12px">${lines.map(([k, v], i) => `${k}: ${i === 0 ? `<b>${escapeHtml(v)}</b>` : escapeHtml(v)}`).join("<br>")}</p>
 <p style="margin:0 0 12px">${note}</p>
 <p style="margin:0 0 20px"><a href="${escapeHtml(p.kaspiUrl)}" style="color:#5b47e0">${c.buy}</a></p>
