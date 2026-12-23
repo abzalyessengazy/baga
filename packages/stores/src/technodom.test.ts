@@ -46,3 +46,18 @@ describe("Technodom client", () => {
     expect(calls).toBe(0);
   });
 });
+
+import { parseRetryAfter, retryNote } from "./retry";
+describe("parseRetryAfter", () => {
+  it("reads seconds and HTTP dates; nothing for absent or unreadable", () => {
+    expect(parseRetryAfter("3600")).toBe(3600);
+    expect(parseRetryAfter("Wed, 23 Dec 2026 11:31:00 GMT", new Date("2026-12-23T10:31:00Z"))).toBe(3600);
+    expect(parseRetryAfter(null)).toBeNull();
+    expect(parseRetryAfter("soon")).toBeNull();
+  });
+  it("notes it on a 429 only", () => {
+    expect(retryNote(429, 3600)).toBe(", retry-after 3600 s");
+    expect(retryNote(403, 3600)).toBe("");
+    expect(retryNote(429, null)).toBe("");
+  });
+});

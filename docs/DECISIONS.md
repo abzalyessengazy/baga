@@ -627,3 +627,8 @@ On 21 Nov MarketParser failed 4 of 7 manual checks (one no answer within 30 s, t
 ## 2026-12-18 — The first-price email shows the product photo again (the owner)
 **Change to 2026-11-29.** The first-price letter («Бағаны тексердік» / «Проверили цену») has the product photo again: a plain image, not a link, so the letter still has one link besides unsubscribe. Target alerts, «Вы купили?» and the other alert letters stay as plain letters with no photo. If first-price letters start going to Gmail Promotions, remove the photo again.
 
+
+## 2026-12-23 — One retry after a store 429 that names its wait; store blocks are warnings (the owner)
+**Why.** Sulpak answered 403/429 to the first request every morning from 19 to 23 Dec; each one turned the «Store prices» run red, and the owner asked whether a passing «busy» could look like a block.
+**Rule.** A busy store answers 5xx, which never counted as a block. A block reason now names the status and any Retry-After («… answered 429 for …, retry-after 3600 s»). A 429 with Retry-After of at most 6 h (`STORE_RUN.maxRetryAfterSec`) may be tried once more in that store window, by a later run (10:30, 13:30, 16:30 UTC) after that time. A 403, a 429 without Retry-After, a longer wait or a second block: nothing until the next window, as before. A block is a GitHub warning, not a failed run; the owner report still lists it under «Needs you».
+

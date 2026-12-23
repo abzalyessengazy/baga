@@ -1,4 +1,5 @@
 import { StoreRequestRefused } from "./technodom";
+import { parseRetryAfter, retryNote } from "./retry";
 
 /**
  * Sulpak (sulpak.kz), the third price source (DECISIONS.md, 2026-11-14 "Sulpak as a third price source"; CLAUDE.md
@@ -17,8 +18,8 @@ export const SULPAK = {
 } as const;
 
 export class SulpakHttpError extends Error {
-  constructor(public status: number, public url: string, public location: string | null = null) {
-    super(`Sulpak answered ${status} for ${url}${location ? ` → ${location}` : ""}`);
+  constructor(public status: number, public url: string, public location: string | null = null, public retryAfterSec: number | null = null) {
+    super(`Sulpak answered ${status} for ${url}${location ? ` → ${location}` : ""}${retryNote(status, retryAfterSec)}`);
     this.name = "SulpakHttpError";
   }
   get isBlocked() { return this.status === 403 || this.status === 429; }
@@ -131,7 +132,7 @@ export function createSulpakClient(o: SulpakClientOptions = {}) {
     const res = await f(url, { headers: { "User-Agent": ua, Accept: accept }, redirect: "manual", signal: AbortSignal.timeout(timeoutMs) });
     if (res.status < 200 || res.status >= 300) {
       await res.body?.cancel().catch(() => undefined);
-      throw new SulpakHttpError(res.status, url, res.headers.get("location"));
+      throw new SulpakHttpError(res.status, url, res.headers.get("location"), parseRetryAfter(res.headers.get("retry-after")));
     }
     return res.text();
   }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CircuitBreaker, CityBreaker } from "./breaker";
+import { CircuitBreaker, CityBreaker, retryAfterTime } from "./breaker";
 
 describe("CircuitBreaker", () => {
   it("opens on the first blocking response (rule 6)", () => {
@@ -27,6 +27,11 @@ describe("CircuitBreaker", () => {
     b.record(false, false, false, new Error("fetch failed: ETIMEDOUT"));
     for (let i = 0; i < 9; i++) b.record(false, false, false, new Error("later"));
     expect(b.openReason).toBe("failure share 100% over 10 checks (first: Error: fetch failed: ETIMEDOUT)");
+  });
+  it("names the refusal and its Retry-After in a block's reason (23 Dec 2026)", () => {
+    const b = new CircuitBreaker();
+    b.record(false, true, false, new Error("Sulpak answered 429 for u, retry-after 3600 s"));
+    expect(b.openReason).toBe("blocked: 1 response(s) were 403/429 (first: Error: Sulpak answered 429 for u, retry-after 3600 s)");
   });
   it("stays closed on a healthy run", () => {
     const b = new CircuitBreaker();
@@ -60,5 +65,19 @@ describe("CityBreaker", () => {
     for (let i = 0; i < 10; i++) b.record(true);
     for (let i = 0; i < 6; i++) b.record(false);
     expect(b.stopped).toBe(false);
+  });
+});
+
+describe("retryAfterTime", () => {
+  const at = new Date("2026-12-23T10:31:00Z");
+  it("a 429 with Retry-After within the limit: come back then", () => {
+    expect(retryAfterTime("blocked: 1 response(s) were 403/429 (first: Error: Sulpak answered 429 for u, retry-after 3600 s)", at, 21600))
+      .toEqual(new Date("2026-12-23T11:31:00Z"));
+  });
+  it("a 403, a 429 without Retry-After, or a wait over the limit: not today", () => {
+    expect(retryAfterTime("blocked: 1 response(s) were 403/429 (first: Error: Sulpak answered 403 for u)", at, 21600)).toBeNull();
+    expect(retryAfterTime("blocked: 1 response(s) were 403/429 (first: Error: Sulpak answered 429 for u)", at, 21600)).toBeNull();
+    expect(retryAfterTime("blocked: 1 response(s) were 403/429 (first: Error: Sulpak answered 429 for u, retry-after 86400 s)", at, 21600)).toBeNull();
+    expect(retryAfterTime("blocked: 1 response(s) were 403/429", at, 21600)).toBeNull();
   });
 });

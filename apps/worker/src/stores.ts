@@ -24,11 +24,13 @@ import {
   pickMemory, pickColour, partNumber, sameCode, halykBrandOf, halykMismatch, type HalykListItem,
 } from "@baga/stores";
 import { env } from "./env";
-import { CircuitBreaker } from "./breaker";
+import { CircuitBreaker, retryAfterTime } from "./breaker";
 import { refreshPages } from "./siteRefresh";
 
 export const STORE_RUN = {
   spacingMs: 11_000,
+  /** A 429's Retry-After up to this (6 h) allows one more try in the same store window (the owner, 23 Dec 2026). */
+  maxRetryAfterSec: 6 * 3600,
   jitterMs: 2_000,
   prices: 500,
   /** New candidate pages per run (the first runs work through the whole catalog over a few days). */
@@ -87,26 +89,36 @@ async function main() {
     // «Ваша цена есть на Halyk Market / Technodom» (migration 0040): queued here, sent by the next step (`pnpm worker --send`).
     const queued = await queueStoreTargets(sql).catch((e) => { console.error(`store targets: ${e}`); return 0; });
     console.log(JSON.stringify({ storeTargetMessages: queued }));
-    // A store that refused us (403/429) turns the run red, so GitHub tells the owner (cost audit 20 Nov 2026); the
-    // workflow's next steps still run (`!cancelled()`).
+    // A store that refused us (403/429) is a warning, not a red run (the owner, 23 Dec 2026: Sulpak's daily block sent a
+    // failure email every day); the owner report lists it under «Needs you».
     const blocked = await sql<{ code: string }[]>`select mk.code from store_runs r join marketplaces mk on mk.id = r.marketplace_id
       where r.started_at >= ${started} and r.aborted_reason like 'blocked%'`.catch(() => []);
-    if (blocked.length) { console.log(`::error::blocked by ${blocked.map((b) => b.code).join(", ")} (403/429)`); process.exitCode = 2; }
+    if (blocked.length) console.log(`::warning::blocked by ${blocked.map((b) => b.code).join(", ")} (403/429)`);
   }
 }
 
 /**
  * A 403/429 stops the store until its next day's window, not only its run (rule 6a; audit 20 Nov 2026: the backup
  * triggers started a fresh breaker). The store day starts at STORE_WINDOW_UTC.startMinute and crosses midnight.
+ * One exception (the owner, 23 Dec 2026): a 429 that said when to come back (Retry-After, at most
+ * STORE_RUN.maxRetryAfterSec) may be tried once more that day, by a later run after that time. A 403, a 429 without
+ * Retry-After or a second block in the window: nothing more until the next window.
  */
 async function blockedThisWindow(code: string): Promise<boolean> {
   const now = new Date();
   const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()) + STORE_WINDOW_UTC.startMinute * 60_000);
   if (start > now) start.setUTCDate(start.getUTCDate() - 1);
-  const [r] = await sql`select 1 from store_runs r join marketplaces mk on mk.id = r.marketplace_id
-    where mk.code = ${code} and r.aborted_reason like 'blocked%' and r.started_at >= ${start} limit 1`;
-  if (r) console.log(JSON.stringify({ [code]: "blocked earlier in this store window: no request until the next one" }));
-  return !!r;
+  const rows = await sql<{ reason: string; at: Date }[]>`select r.aborted_reason as reason, coalesce(r.finished_at, r.started_at) as at
+    from store_runs r join marketplaces mk on mk.id = r.marketplace_id
+    where mk.code = ${code} and r.aborted_reason like 'blocked%' and r.started_at >= ${start} order by r.started_at`;
+  if (!rows.length) return false;
+  const retryAt = rows.length === 1 ? retryAfterTime(rows[0]!.reason, rows[0]!.at, STORE_RUN.maxRetryAfterSec) : null;
+  if (retryAt && now >= retryAt) {
+    console.log(JSON.stringify({ [code]: `429 asked us to come back after ${retryAt.toISOString()}: one more try this window` }));
+    return false;
+  }
+  console.log(JSON.stringify({ [code]: retryAt ? `429: come back after ${retryAt.toISOString()}` : "blocked earlier in this store window: no request until the next one" }));
+  return true;
 }
 
 /** Waits while a manual Kaspi check runs (rule 6a: never in parallel with a Kaspi request), then the store's own checks. */

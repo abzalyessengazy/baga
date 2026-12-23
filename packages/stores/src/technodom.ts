@@ -1,3 +1,4 @@
+import { parseRetryAfter, retryNote } from "./retry";
 /**
  * Technodom (technodom.kz), the second price source (DECISIONS.md, 2026-11-07; CLAUDE.md rule 6a). Only what its
  * robots.txt allows: the product sitemap and product pages /p/. One request at a time, ≥10 s apart, an honest
@@ -14,8 +15,8 @@ export const TECHNODOM = {
 } as const;
 
 export class TechnodomHttpError extends Error {
-  constructor(public status: number, public url: string) {
-    super(`Technodom answered ${status} for ${url}`);
+  constructor(public status: number, public url: string, public retryAfterSec: number | null = null) {
+    super(`Technodom answered ${status} for ${url}${retryNote(status, retryAfterSec)}`);
     this.name = "TechnodomHttpError";
   }
   get isBlocked() { return this.status === 403 || this.status === 429; }
@@ -88,7 +89,7 @@ export function createTechnodomClient(o: TechnodomClientOptions = {}) {
     await gate();
     await o.beforeRequest?.();
     const res = await f(url, { headers: { "User-Agent": ua, Accept: accept }, redirect: "manual", signal: AbortSignal.timeout(timeoutMs) });
-    if (res.status < 200 || res.status >= 300) { await res.body?.cancel().catch(() => undefined); throw new TechnodomHttpError(res.status, url); }
+    if (res.status < 200 || res.status >= 300) { await res.body?.cancel().catch(() => undefined); throw new TechnodomHttpError(res.status, url, parseRetryAfter(res.headers.get("retry-after"))); }
     return res.text();
   }
   return {

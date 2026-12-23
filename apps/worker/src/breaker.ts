@@ -11,11 +11,14 @@ export class CircuitBreaker {
   unreadable = 0;
   /** The first failure's error, kept for the stop reason (18 Dec 2026: «failure share 100% over 10 checks» said nothing of why). */
   firstError: string | null = null;
+  /** The first 403/429's error (its status and any Retry-After; the owner, 23 Dec 2026). */
+  blockError: string | null = null;
   constructor(private maxFailShare = 0.2, private minSample = 10, private maxBlocked = 1, private maxUnreadableShare = 0.5, private minUnreadableSample = 20) {}
   record(ok: boolean, blocking = false, unreadable = false, error?: unknown) {
     this.checked++;
     if (!ok) this.failed++;
     if (!ok && error !== undefined && this.firstError === null) this.firstError = String(error).replace(/\s+/g, " ").slice(0, 160);
+    if (blocking && error !== undefined && this.blockError === null) this.blockError = String(error).replace(/\s+/g, " ").slice(0, 240);
     if (blocking) this.blocked++;
     if (!ok && unreadable) this.unreadable++;
   }
@@ -24,7 +27,7 @@ export class CircuitBreaker {
     this.blocked++;
   }
   get openReason(): string | null {
-    if (this.blocked >= this.maxBlocked) return `blocked: ${this.blocked} response(s) were 403/429`;
+    if (this.blocked >= this.maxBlocked) return `blocked: ${this.blocked} response(s) were 403/429${this.blockError ? ` (first: ${this.blockError})` : ""}`;
     const otherFailed = this.failed - this.unreadable;
     if (this.checked >= this.minSample && otherFailed / this.checked > this.maxFailShare)
       return `failure share ${(100 * otherFailed / this.checked).toFixed(0)}% over ${this.checked} checks${this.first()}`;
@@ -54,4 +57,15 @@ export class CityBreaker {
   get stopped(): boolean {
     return this.failed >= this.maxFailed && this.failed / this.tried > 0.5;
   }
+}
+
+/**
+ * When a store block's 429 asked us to come back: its Retry-After, read from the run's stop reason, if it was at most
+ * `maxSec` (the owner, 23 Dec 2026). Null for a 403, a 429 without Retry-After or a longer wait.
+ */
+export function retryAfterTime(reason: string, at: Date, maxSec: number): Date | null {
+  const m = /answered 429 .*retry-after (\d+) s/.exec(reason);
+  if (!m) return null;
+  const sec = Number(m[1]);
+  return sec <= maxSec ? new Date(at.getTime() + sec * 1000) : null;
 }

@@ -8,6 +8,7 @@
  * products. Halyk's list of individual sellers comes from /api/, so we never read it: we show "from X, N sellers".
  */
 import { StoreRequestRefused } from "./technodom";
+import { parseRetryAfter, retryNote } from "./retry";
 
 export const HALYK = {
   code: "halyk",
@@ -23,7 +24,7 @@ export const HALYK = {
 } as const;
 
 export class HalykHttpError extends Error {
-  constructor(public status: number, public url: string) { super(`Halyk Market answered ${status} for ${url}`); this.name = "HalykHttpError"; }
+  constructor(public status: number, public url: string, public retryAfterSec: number | null = null) { super(`Halyk Market answered ${status} for ${url}${retryNote(status, retryAfterSec)}`); this.name = "HalykHttpError"; }
   get isBlocked() { return this.status === 403 || this.status === 429; }
   get isGone() { return this.status === 404 || this.status === 410; }
 }
@@ -291,7 +292,7 @@ export function createHalykClient(o: HalykClientOptions = {}) {
     await gate();
     await o.beforeRequest?.();
     const res = await f(url, { headers: { "User-Agent": ua, Accept: "text/html", "Accept-Language": "ru-RU,ru;q=0.9" }, redirect: "manual", signal: AbortSignal.timeout(timeoutMs) });
-    if (res.status < 200 || res.status >= 300) { await res.body?.cancel().catch(() => undefined); throw new HalykHttpError(res.status, url); }
+    if (res.status < 200 || res.status >= 300) { await res.body?.cancel().catch(() => undefined); throw new HalykHttpError(res.status, url, parseRetryAfter(res.headers.get("retry-after"))); }
     return nuxtData(await res.text());
   }
   return {
